@@ -38,7 +38,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       release: ${{ steps.check.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: New version?
         id: check
@@ -88,15 +88,19 @@ jobs:
             libxcb-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel \
             fontconfig-devel freetype-devel dbus-devel
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
+      # (ilammy/setup-nasm still runs on the deprecated Node.js 20)
       - name: NASM (aws-lc on Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/setup-nasm@v1
+        shell: pwsh
+        run: |
+          choco install nasm -y --no-progress
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Build and package (Linux / macOS)
         if: runner.os != 'Windows'
@@ -112,7 +116,7 @@ jobs:
         shell: pwsh
         run: .\build-release.ps1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gitgud-${{ matrix.name }}
           path: |
@@ -125,12 +129,12 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: packages
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: GitGud ${{ needs.version.outputs.version }}
