@@ -39,101 +39,6 @@ Linux needs the development packages for `libxcb`, `libxkbcommon` and
 `vendor/xattr` is a local patch: GPUI 0.2.2 pulls in `xattr 0.2.3`, which no
 longer builds with current `libc` versions.
 
-## Working copy and staging
-
-The right panel shows the working copy with unstaged and staged files, the
-commit message and an Amend switch.
-
-In the diff of a working-copy file every hunk has **Stage hunk** / **Discard hunk**
-(unstaged) or **Unstage hunk** (staged). Clicking a `+` / `−` line selects it,
-Shift+click selects a range; the header then offers **Stage lines** /
-**Unstage lines** / **Discard lines**. Discarding always asks first. Internally
-GitGud generates a patch and runs `git apply --cached [--reverse]`. New and
-deleted files can only be staged hunk by hunk.
-
-## Conflicts
-
-When a merge, rebase, cherry-pick or revert stops on conflicts, the working copy
-shows a banner ("Merge in progress", with step x/y for rebases) with **Continue**,
-**Skip** (rebase / cherry-pick / revert) and **Abort** (confirmed).
-Conflicted files (`C`) offer **Take ours (HEAD)**, **Take theirs (incoming)** and
-**Mark resolved** in their context menu and in the file view. The file view
-highlights every `<<<<<<<` / `=======` / `>>>>>>>` block and offers
-**Use ours / Use theirs / Use both** per block.
-
-## Branches
-
-Right-click a branch (sidebar or branch pill in the graph): check out, merge
-into the current branch, push, **Force push (with lease)** (confirmed),
-**Set upstream …**, **Create branch here …**, **Check out in new worktree …**,
-**Rename …**, **Delete …** (warns when unmerged commits would be lost).
-Remote branches: check out (creates a tracking branch), create branch here,
-**Delete on remote …**. Commits also have "Create branch here …".
-
-## Rebase
-
-Drag a branch onto another one → **Merge** or **Rebase <target> onto <source>**
-(confirmed). Right-click a commit → **Interactive rebase from here …**: all
-commits from there up to HEAD, newest on top, each with Pick / Reword / Squash /
-Fixup / Drop, reordered with the arrows. GitGud writes the todo list itself
-(`GIT_SEQUENCE_EDITOR`); rewords run as `exec git commit --amend -F …`.
-If the rebase stops on conflicts, the conflict banner takes over.
-
-## Stashes
-
-**Stash** (toolbar or Ctrl+S) asks for an optional message and whether untracked
-files should be included. Clicking a stash in the sidebar shows its changes like
-a commit (untracked files included); right-click: **Apply**, **Pop**,
-**Drop …** (confirmed).
-
-## Tags
-
-Right-click a commit → **Create tag here …** (annotated with a message,
-lightweight without one). Right-click a tag (sidebar or tag pill): **Push** to the
-remote, **Push all tags**, **Delete …**, **Delete on remote …** (both confirmed).
-Clicking a tag jumps to its commit.
-
-## Undo / Redo
-
-**Undo** and **Redo** in the toolbar work through the HEAD reflog; the tooltip
-says what will happen ("Undo commit “Fix login”", "Undo rebase of feature",
-"Undo checkout of main" …). A whole rebase counts as one step. Uncommitted
-changes are never lost: commits and amends are undone with `--soft` (the changes
-come back staged), resets with `--mixed`, everything else with `--keep`
-(`--hard` only when the working copy is clean). GitGud asks first when an undo
-takes several commits off the branch or reverts a rebase. Its own steps appear
-as `gitgud undo` / `gitgud redo` in the reflog; any other action clears Redo.
-
-## File view
-
-Modes **Diff / File / Blame**. In diff mode two small toggles switch to
-**side-by-side** (old left, new right) and **ignore whitespace** (hunk and line
-staging are off meanwhile, because the patch would no longer match exactly).
-Code is syntax-highlighted (syntect, up to 20,000 lines / 2 MB). **Blame** shows
-commit, author and date per block; clicking the SHA opens the file at that commit.
-Images get a visual before / after preview.
-
-## Search
-
-The search field finds commits by message, author and SHA prefix; matches stay
-bright, everything else is dimmed. **Enter** or the ⌄ / ⌃ buttons jump to the
-next / previous match ("2 / 17"). Two toggles in the field extend the search to
-**changed file paths** and to **code** (`git log -S`, run in the background).
-
-## Remotes
-
-In the "Remote" branch view, right-click a remote → **Fetch**, **Edit URL …**,
-**Rename …**, **Remove …** (confirmed), Copy URL. **Add remote …** below the list
-adds a new one (optionally fetching it right away).
-
-## Submodules
-
-The sidebar shows each submodule's commit, "not initialized" or "outdated"
-(checked-out commit ≠ recorded commit) and a dot for local changes.
-**Double-click** opens a submodule in a new tab; right-click: Open in new tab,
-**Initialize and update** / **Update**, Update all submodules,
-Sync URLs from .gitmodules.
-
 ## Worktrees, Git LFS, signatures
 
 - **Worktrees**: when the repository has linked worktrees, the sidebar shows a
@@ -150,9 +55,6 @@ Sync URLs from .gitmodules.
   (`git log --format=%G?`); unsigned commits cost no gpg call.
 
 ## Keyboard shortcuts
-
-Same layout as [Git Tower](https://www.git-tower.com/help/faq-and-tips/keyboard-shortcuts):
-Mac keys on macOS, Windows keys on Linux and Windows.
 
 | Action | Linux / Windows | macOS |
 |---|---|---|
@@ -179,64 +81,6 @@ Mac keys on macOS, Windows keys on Linux and Windows.
 | Open first changed file | Enter | ↩ |
 | Close menu / dialog / file view | Esc | Esc |
 
-Space, Delete, Ctrl+C and the arrow / Enter navigation only act when the focus is
-in the centre column (graph or file view), never inside a text field.
-
-## Settings
-
-Gear icon in the top right: **Theme** Dark / Light (Material 3 tokens for both),
-**Text size** Small / Default / Large / Larger (all text sizes and the file view
-line height scale with it). Both apply immediately and are saved in
-`~/.config/gitgud/state.json`. **Git identity**: `user.name` / `user.email` for
-the repository in the active tab only (`git config --local`); empty fields remove
-the local values so the global configuration applies again.
-
-## Fonts
-
-On startup all `.ttf` / `.otf` files from `assets/fonts/` are loaded. The
-preferred UI font is **Google Sans Flex** (OFL, closest to Product Sans), then
-Figtree, Inter and system fonts. Code and SHAs use Google Sans Code,
-JetBrains Mono, Fira Code …
-
-## GitHub and GitLab accounts
-
-Click the **profile picture** in the top right to manage accounts:
-"Connect GitHub …", "Add GitLab server …", connected accounts with their real
-avatar, and "Disconnect".
-
-**GitLab** (gitlab.com or self-hosted) uses a **personal access token**: enter
-the server, "Create token …" opens the token page with the required scopes
-(`read_user`, `read_api`, `read_repository`, `write_repository`), paste the
-token, done.
-
-**GitHub** uses the OAuth **device flow**: GitGud shows a code, opens the browser
-(the code is already in the clipboard) and you confirm there – no password ever
-goes through GitGud. The token is stored in the system keyring (KWallet / Secret
-Service, macOS Keychain, Windows Credential Manager);
-`~/.config/gitgud/accounts.json` only holds name, host and client ID.
-
-Several accounts can be connected at once (GitHub, gitlab.com, self-hosted GitLab).
-Each repository automatically uses the account whose host matches its remote –
-for fetch / pull / push / clone over HTTPS and for the repository list on the
-start page. SSH remotes keep using your SSH key.
-
-### OAuth apps
-
-GitGud's own client IDs are built in (`src/accounts.rs`; client IDs of
-device-flow apps are public, there is no secret):
-
-- **GitHub:** built in – users don't need to configure anything.
-- **GitLab OAuth** exists in the code but is hidden in the menu until GitGud has
-  its own gitlab.com application; until then GitLab uses tokens.
-
-GitGud's GitHub app itself is managed at <https://github.com/settings/developers>
-→ OAuth Apps, with "Enable Device Flow". Custom builds can override the IDs:
-
-```bash
-GITGUD_GITHUB_CLIENT_ID=Ov23li… GITGUD_GITLAB_CLIENT_ID=abc… ./build-release.sh
-```
-
-(PowerShell: `$env:GITGUD_GITHUB_CLIENT_ID = "Ov23li…"` before `.\build-release.ps1`.)
 
 ## Project layout
 
