@@ -36,6 +36,17 @@ needs standard libraries (libc, libz, xcb/xkbcommon on Linux) and an installed
 Linux needs the development packages for `libxcb`, `libxkbcommon` and
 `libxkbcommon-x11` (Debian/Ubuntu: `libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev`).
 
+### Automatic releases
+
+Every push to `main` runs `.github/workflows/release.yml`: it builds GitGud on
+GitHub Actions for Linux (x86_64, built in a Fedora container, so it matches
+Fedora and Fedora Atomic), Windows (x86_64) and macOS (Apple Silicon)
+with the release scripts and publishes a GitHub release `v<version>-<build>`
+with the packages (`.tar.gz`, `.zip`, and `GitGud.app` zipped for macOS).
+Pushes that only change Markdown files are skipped; the "Run workflow" button
+in the Actions tab starts a build by hand. The macOS app is not signed, so
+Gatekeeper asks on first launch (right-click → Open).
+
 `vendor/xattr` is a local patch: GPUI 0.2.2 pulls in `xattr 0.2.3`, which no
 longer builds with current `libc` versions.
 
