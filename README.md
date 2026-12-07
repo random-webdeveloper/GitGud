@@ -48,8 +48,10 @@ changes or a `v*` tag is pushed, and only builds when there is no release
 `v<version>` yet; it then publishes the release `v<version>` with the
 packages (`.tar.gz`, `.zip`, and `GitGud.app` zipped for macOS). The
 "Run workflow" button in the Actions tab releases the current version by hand if
-it isn't released yet. The macOS app is not signed, so Gatekeeper asks on first
-launch (right-click → Open).
+it isn't released yet. The macOS app is only ad-hoc signed (no Apple Developer ID), so
+macOS refuses the first launch: open System Settings → Privacy & Security and
+click "Open Anyway" next to GitGud (or run
+`xattr -dr com.apple.quarantine /Applications/GitGud.app`).
 
 `vendor/xattr` is a local patch: GPUI 0.2.2 pulls in `xattr 0.2.3`, which no
 longer builds with current `libc` versions.

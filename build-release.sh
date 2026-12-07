@@ -58,9 +58,12 @@ if [ "$OS" = "darwin" ]; then
     cp target/release/gitgud "$APPDIR/MacOS/gitgud"
     if command -v iconutil >/dev/null && command -v sips >/dev/null; then
         ICONSET=$(mktemp -d)/gitgud.iconset && mkdir -p "$ICONSET"
+        # macOS variant of the logo: tile on Apple's 1024 px icon grid (824 px,
+        # transparent margin), otherwise macOS 26 puts it on a white plate
+        SRC=assets/logo/gitgud-macos-1024.png
         for s in 16 32 128 256 512; do
-            sips -z $s $s assets/logo/gitgud-512.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-            sips -z $((s*2)) $((s*2)) assets/logo/gitgud-512.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+            sips -z $s $s "$SRC" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+            sips -z $((s*2)) $((s*2)) "$SRC" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
         done
         iconutil -c icns "$ICONSET" -o "$APPDIR/Resources/gitgud.icns"
     fi
@@ -78,6 +81,14 @@ if [ "$OS" = "darwin" ]; then
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 EOF
+    # Ad-hoc signature over the whole bundle. Without it, a downloaded copy is
+    # reported as "damaged" on Apple Silicon; with it macOS only says the
+    # developer can't be verified (System Settings → Privacy & Security →
+    # Open Anyway). Real signing needs an Apple Developer ID + notarization.
+    if command -v codesign >/dev/null; then
+        codesign --force --deep --sign - "dist/GitGud.app"
+        codesign --verify --deep --strict "dist/GitGud.app"
+    fi
 fi
 
 if [ $INSTALL = 1 ]; then
