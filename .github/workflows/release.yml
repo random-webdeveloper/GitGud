@@ -2,9 +2,10 @@
 # container, so it matches Fedora / Fedora Atomic), Windows and macOS and
 # publishes a GitHub release v<version> with the packages.
 #
-# Only pushes that change Cargo.toml start the workflow, and it only builds
-# when there is no tag v<version> yet – other changes to Cargo.toml (new
-# dependencies …) end after a few seconds.
+# Starts for pushes to main that change Cargo.toml and for pushed tags v*.
+# It only builds when there is no GitHub release v<version> yet – other
+# changes to Cargo.toml (new dependencies …) end after a few seconds. A tag
+# you push yourself is used for the release (it must match the version).
 
 name: Release
 
@@ -13,14 +14,18 @@ on:
     branches: [main]
     paths:
       - Cargo.toml
+    tags:
+      - 'v*'
   workflow_dispatch: # "Run workflow" button: releases the current version if it isn't released yet
 
 permissions:
   contents: write # create the tag and the release
 
+# commit and tag pushed together start two runs: the second one waits and
+# then finds the release already published
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -37,10 +42,16 @@ jobs:
 
       - name: New version?
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the version in Cargo.toml ($version)"
+            exit 1
+          fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "v$version is already released – nothing to do."
             echo "release=false" >> "$GITHUB_OUTPUT"
           else

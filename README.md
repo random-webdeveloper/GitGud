@@ -42,9 +42,10 @@ Releases are built by `.github/workflows/release.yml` on GitHub Actions for
 Linux (x86_64, built in a Fedora container, so it matches Fedora and Fedora
 Atomic), Windows (x86_64) and macOS (Apple Silicon), using the release scripts.
 
-To publish a release, raise `version` in `Cargo.toml` and push to `main`. The
-workflow only starts when `Cargo.toml` changes, and only builds when there is no
-tag `v<version>` yet; it then publishes the release `v<version>` with the
+To publish a release, raise `version` in `Cargo.toml` and push to `main`
+(optionally with a tag `v<version>`). The workflow starts when `Cargo.toml`
+changes or a `v*` tag is pushed, and only builds when there is no release
+`v<version>` yet; it then publishes the release `v<version>` with the
 packages (`.tar.gz`, `.zip`, and `GitGud.app` zipped for macOS). The
 "Run workflow" button in the Actions tab releases the current version by hand if
 it isn't released yet. The macOS app is not signed, so Gatekeeper asks on first
