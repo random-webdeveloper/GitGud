@@ -237,9 +237,10 @@ impl RepoView {
                                 .child(format!("{} in progress", op.kind.label())),
                         )
                     })
-                    .child(stat(Icon::Edit, m, t.modified))
-                    .child(stat(Icon::Add, a, t.added))
-                    .child(stat(Icon::Remove, d, t.deleted))
+                    // only the kinds of change that exist
+                    .when(m > 0, |el| el.child(stat(Icon::Edit, m, t.modified)))
+                    .when(a > 0, |el| el.child(stat(Icon::Add, a, t.added)))
+                    .when(d > 0, |el| el.child(stat(Icon::Remove, d, t.deleted)))
                     .into_any_element()
             } else {
                 let c = commit.unwrap();
