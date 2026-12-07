@@ -30,12 +30,46 @@ pub enum RepoViewEvent {
 
 impl gpui::EventEmitter<RepoViewEvent> for RepoView {}
 
+/// Which sidebar sections are expanded; remembered across restarts in
+/// `<config>/gitgud/sidebar.json` (shared by all repositories).
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Sections {
     pub worktrees: bool,
     pub branches: bool,
     pub tags: bool,
     pub subs: bool,
     pub stash: bool,
+}
+
+impl Default for Sections {
+    /// only the branches are open at first
+    fn default() -> Self {
+        Self { worktrees: false, branches: true, tags: false, subs: false, stash: false }
+    }
+}
+
+impl Sections {
+    fn file() -> Option<PathBuf> {
+        dirs::config_dir().map(|d| d.join("gitgud").join("sidebar.json"))
+    }
+
+    pub fn load() -> Self {
+        Self::file()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let Some(f) = Self::file() else { return };
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(f, json);
+        }
+    }
 }
 
 pub struct RepoView {
@@ -146,7 +180,7 @@ impl RepoView {
             progress: Default::default(),
             show_all: true,
             remote_mode: false,
-            open: Sections { worktrees: true, branches: true, tags: true, subs: true, stash: false },
+            open: Sections::load(),
             selection: Selection::None,
             detail: None,
             summary,

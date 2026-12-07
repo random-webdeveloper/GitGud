@@ -129,6 +129,7 @@ impl RepoView {
     pub(super) fn on_show_stashes(&mut self, _: &ShowStashes, _: &mut Window, cx: &mut Context<Self>) {
         self.close_file(cx);
         self.open.stash = true;
+        self.open.save();
         cx.notify();
     }
 

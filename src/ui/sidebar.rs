@@ -37,6 +37,7 @@ impl RepoView {
             .hover(|s| s.bg(t.hover))
             .on_click(cx.listener(move |this, _, _, cx| {
                 toggle(this);
+                this.open.save();
                 cx.notify();
             }))
             .child(icon(if open { Icon::ChevronDown } else { Icon::ChevronRight }, px(12.), t.on_surface_variant))
