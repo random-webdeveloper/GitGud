@@ -35,6 +35,7 @@ pub struct Workspace {
     pub(super) account_menu: bool,
     pub(super) account_menu_at: gpui::Point<Pixels>,
     pub(super) connect: Option<super::accounts_ui::Connect>,
+    pub(super) account_detail: Option<super::accounts_ui::AccountDetail>,
     pub(super) repo_list: Option<super::accounts_ui::RepoList>,
     pub(super) repo_filter: Entity<TextInput>,
 }
@@ -65,6 +66,7 @@ impl Workspace {
             account_menu: false,
             account_menu_at: point(px(0.), px(0.)),
             connect: None,
+            account_detail: None,
             repo_list: None,
             repo_filter,
         };
@@ -576,6 +578,7 @@ impl Render for Workspace {
             .child(div().flex_1().min_h_0().child(content))
             .children(self.render_account_menu(window, cx))
             .children(self.render_connect(window, cx))
+            .children(self.render_account_detail(window, cx))
             .children(self.render_settings(window, cx));
 
         // Linux client-side decorations: transparent inset with resize edges

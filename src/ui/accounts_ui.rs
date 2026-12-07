@@ -24,6 +24,14 @@ pub enum ConnectStage {
     Error(String),
 }
 
+pub struct AccountDetail {
+    /// host/username of the account (indices shift when accounts change)
+    pub key: String,
+    /// showing the sign-out confirmation
+    pub confirming: bool,
+    pub focus: gpui::FocusHandle,
+}
+
 pub struct Connect {
     pub provider: Provider,
     pub stage: ConnectStage,
@@ -248,6 +256,154 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Account details with a (confirmed) sign out.
+    fn open_account(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(a) = self.accounts.accounts.get(ix) else { return };
+        let focus = cx.focus_handle();
+        window.focus(&focus);
+        self.account_menu = false;
+        self.account_detail = Some(AccountDetail { key: avatar_key(a), confirming: false, focus });
+        cx.notify();
+    }
+
+    pub(super) fn render_account_detail(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let t = theme();
+        let d = self.account_detail.as_ref()?;
+        let Some(ix) = self.accounts.accounts.iter().position(|a| avatar_key(a) == d.key) else {
+            self.account_detail = None;
+            return None;
+        };
+        let a = self.accounts.accounts[ix].clone();
+        let confirming = d.confirming;
+        let size = window.viewport_size();
+        let avatar = account_avatar(&a, cx.try_global::<AccountsGlobal>().and_then(|g| g.avatars.get(&avatar_key(&a))), px(48.));
+        let info = |label: &'static str, value: String| {
+            div()
+                .flex()
+                .gap(px(12.))
+                .child(div().w(px(110.)).flex_none().text_color(t.outline).child(label))
+                .child(div().flex_1().min_w_0().truncate().child(value))
+        };
+        let close = cx.listener(|this, _, _, cx| {
+            this.account_detail = None;
+            cx.notify();
+        });
+        let footer: AnyElement = if confirming {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .p(px(14.))
+                .rounded(theme::RADIUS)
+                .bg(t.error.opacity(0.10))
+                .border_1()
+                .border_color(t.error.opacity(0.4))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("Sign out of @{} on {}?", a.username, a.host)))
+                .child(div().text_color(t.on_surface_variant).line_height(px(18.)).child(format!(
+                    "GitGud deletes the token from the system keyring. HTTPS remotes on {} then use git's own credentials again. You can connect the account again at any time.",
+                    a.host
+                )))
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(button("signout-cancel", "Cancel").kind(ButtonKind::Outlined).height(34.).on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(d) = this.account_detail.as_mut() {
+                                d.confirming = false;
+                            }
+                            cx.notify();
+                        })))
+                        .child(button("signout-confirm", "Sign out").kind(ButtonKind::Danger).height(34.).on_click(cx.listener(move |this, _, _, cx| {
+                            this.account_detail = None;
+                            this.disconnect(ix, cx);
+                        }))),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(button("signout", "Sign out …").kind(ButtonKind::Outlined).height(34.).on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(d) = this.account_detail.as_mut() {
+                        d.confirming = true;
+                    }
+                    cx.notify();
+                })))
+                .child(div().flex_1())
+                .child(button("account-close", "Done").kind(ButtonKind::Filled).height(34.).on_click(close))
+                .into_any_element()
+        };
+        Some(
+            deferred(anchored().position(point(px(0.), px(0.))).child(
+                div()
+                    .id("account-scrim")
+                    .w(size.width)
+                    .h(size.height)
+                    .bg(gpui::hsla(0., 0., 0., 0.5))
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.account_detail = None;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .id("account-card")
+                            .track_focus(&d.focus)
+                            .key_context("Dialog")
+                            .on_action(cx.listener(|this, _: &super::shortcuts::Dismiss, _, cx| {
+                                match this.account_detail.as_mut() {
+                                    Some(d) if d.confirming => d.confirming = false,
+                                    _ => this.account_detail = None,
+                                }
+                                cx.notify();
+                            }))
+                            .w(px(420.))
+                            .p(px(24.))
+                            .rounded(px(28.))
+                            .bg(t.surface_high)
+                            .shadow_lg()
+                            .flex()
+                            .flex_col()
+                            .gap(px(18.))
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child(format!("{} account", a.provider.label())))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(14.))
+                                    .child(avatar)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .child(div().text_size(theme::text_lg()).font_weight(FontWeight::SEMIBOLD).truncate().child(a.name.clone().unwrap_or_else(|| a.username.clone())))
+                                            .child(div().text_color(t.outline).truncate().child(format!("@{}", a.username))),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(6.))
+                                    .text_size(theme::text_sm())
+                                    .child(info("Server", a.host.clone()))
+                                    .child(info("Used for", format!("HTTPS remotes on {}", a.host)))
+                                    .child(info("Token", "Stored in the system keyring".to_string())),
+                            )
+                            .child(footer),
+                    ),
+            ))
+            .with_priority(3)
+            .into_any_element(),
+        )
+    }
+
     fn disconnect(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix >= self.accounts.accounts.len() {
             return;
@@ -385,8 +541,10 @@ impl Workspace {
                             .child(div().text_size(theme::text_sm()).text_color(t.outline).truncate().child(format!("{} · @{} · {}", a.provider.label(), a.username, a.host))),
                     )
                     .child(
-                        icon_button(("disconnect", ix), Icon::Close, px(26.), cx.listener(move |this, _, _, cx| this.disconnect(ix, cx)))
-                            .tooltip(tooltip("Disconnect")),
+                        icon_button(("account-settings", ix), Icon::Settings, px(26.), cx.listener(move |this, _, window, cx| {
+                            this.open_account(ix, window, cx)
+                        }))
+                        .tooltip(tooltip("Account settings")),
                     )
                     .into_any_element()
             })
