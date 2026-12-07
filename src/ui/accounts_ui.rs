@@ -2,7 +2,7 @@
 //! "Your repositories" list on the start page.
 
 use gpui::{
-    AnyElement, ClipboardItem, Context, Entity, FontWeight, Window, anchored, deferred, div,
+    AnyElement, Context, Entity, FontWeight, Window, anchored, deferred, div,
     point, prelude::*, px,
 };
 use std::time::Duration;
@@ -181,8 +181,8 @@ impl Workspace {
             };
             // show the code, copy it, open the browser
             this.update(cx, |this, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(code.user_code.clone()));
-                cx.open_url(code.verification_uri_complete.as_deref().unwrap_or(&code.verification_uri));
+                super::desktop::copy_text(cx, code.user_code.clone());
+                super::desktop::open_url(cx, code.verification_uri_complete.as_deref().unwrap_or(&code.verification_uri));
                 if let Some(c) = this.connect.as_mut() {
                     c.stage = ConnectStage::Waiting(code.clone());
                 }
@@ -596,7 +596,7 @@ impl Workspace {
                         )
                         .when_some(web, |s, web| {
                             s.child(
-                                icon_button("open-remote", Icon::External, px(26.), move |_, _, cx| cx.open_url(&web))
+                                icon_button("open-remote", Icon::External, px(26.), move |_, _, cx| super::desktop::open_url(cx, &web))
                                     .tooltip(tooltip("Open in browser")),
                             )
                         }),
@@ -708,7 +708,7 @@ impl Workspace {
                                     .height(34.)
                                     .icon(Icon::External)
                                     .disabled(!has_host)
-                                    .on_click(move |_, _, cx| cx.open_url(&create_url)),
+                                    .on_click(move |_, _, cx| super::desktop::open_url(cx, &create_url)),
                             )
                             .child(div().flex_1())
                             .child(cancel)
@@ -756,7 +756,7 @@ impl Workspace {
                             .when(needs_client_id, |s| {
                                 s.child(
                                     button("connect-register", "Register app …").kind(ButtonKind::Outlined).height(34.).icon(Icon::External).on_click(
-                                        move |_, _, cx| cx.open_url(&reg),
+                                        move |_, _, cx| super::desktop::open_url(cx, &reg),
                                     ),
                                 )
                             })
@@ -804,7 +804,7 @@ impl Workspace {
                             .tooltip(tooltip("Copy code"))
                             .on_click({
                                 let user_code = user_code.clone();
-                                move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()))
+                                move |_, _, cx| super::desktop::copy_text(cx, user_code.clone())
                             })
                             .child(user_code.clone()),
                     )
@@ -824,7 +824,7 @@ impl Workspace {
                             .gap(px(8.))
                             .child(
                                 button("connect-open", "Open browser again").kind(ButtonKind::Outlined).height(34.).icon(Icon::External).on_click(
-                                    move |_, _, cx| cx.open_url(&uri),
+                                    move |_, _, cx| super::desktop::open_url(cx, &uri),
                                 ),
                             )
                             .child(div().flex_1())

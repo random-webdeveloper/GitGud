@@ -237,7 +237,7 @@ impl RepoView {
 
     pub(super) fn on_copy_sha(&mut self, _: &CopySha, _: &mut Window, cx: &mut Context<Self>) {
         if let Selection::Commit(oid) = self.selection {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(oid.to_string()));
+            super::desktop::copy_text(cx, oid.to_string());
             self.toast = Some((false, format!("Copied {}", &oid.to_string()[..7])));
             cx.notify();
         }

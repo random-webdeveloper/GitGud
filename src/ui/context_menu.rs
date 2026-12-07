@@ -2,7 +2,7 @@
 //! right-click on a working-copy file.
 
 use gpui::{
-    AnyElement, ClipboardItem, Context, Corner, FontWeight, Pixels, Point, anchored, deferred, div,
+    AnyElement, Context, Corner, FontWeight, Pixels, Point, anchored, deferred, div,
     prelude::*, px,
 };
 use git2::Oid;
@@ -62,7 +62,7 @@ fn copy(label: impl Into<String>, text: String) -> Entry {
         icon: Icon::Clone,
         danger: false,
         git: false,
-        run: Rc::new(move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))),
+        run: Rc::new(move |_, cx| super::desktop::copy_text(cx, text.clone())),
     }
 }
 
@@ -127,7 +127,7 @@ impl RepoView {
                 icon: Icon::Clone,
                 danger: false,
                 git: false,
-                run: Rc::new(move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(sha.clone()))),
+                run: Rc::new(move |_, cx| super::desktop::copy_text(cx, sha.clone())),
             },
         ]
     }

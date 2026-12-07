@@ -1,6 +1,7 @@
 mod accounts_ui;
 mod branch_dnd;
 mod context_menu;
+mod desktop;
 mod overlay;
 pub mod components;
 mod file_view;

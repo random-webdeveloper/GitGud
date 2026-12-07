@@ -1,7 +1,7 @@
 //! Right panel: working copy (stage / unstage / commit), commit details, or
 //! an empty state when nothing is selected.
 
-use gpui::{AnyElement, ClipboardItem, Context, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*, px};
 
 use super::components::{
     ButtonKind, avatar, button, count_badge, icon, icon_button, path_label, status_chip,
@@ -553,7 +553,7 @@ impl RepoView {
                             .text_size(theme::text_sm())
                             .cursor_pointer()
                             .hover(|s| s.bg(t.surface_highest))
-                            .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(sha.clone())))
+                            .on_click(move |_, _, cx| super::desktop::copy_text(cx, sha.clone()))
                             .child(short)
                             .child(icon(Icon::Clone, px(12.), t.outline)),
                     )

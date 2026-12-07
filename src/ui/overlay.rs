@@ -555,7 +555,7 @@ impl RepoView {
                                     .justify_end()
                                     .gap(px(8.))
                                     .child(button("error-copy", "Copy").kind(ButtonKind::Outlined).height(34.).on_click(move |_, _, cx| {
-                                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone()))
+                                        super::desktop::copy_text(cx, copy_text.clone())
                                     }))
                                     .child(button("error-close", "Close").kind(ButtonKind::Filled).height(34.).on_click(cx.listener(|this, _, _, cx| {
                                         this.error_detail = None;
