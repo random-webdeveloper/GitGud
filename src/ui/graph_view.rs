@@ -197,7 +197,7 @@ impl RepoView {
                         .border_color(t.surface);
                     graph_cell = graph_cell.child(match crate::avatars::get(&c.email, cx) {
                         // ring in the lane colour around the picture
-                        Some(img) => node.border_color(color).overflow_hidden().child(gpui::img(img).size_full().rounded(px(10.))),
+                        Some(img) => node.border(px(0.5)).border_color(color).overflow_hidden().child(gpui::img(img).size_full().rounded(px(10.))),
                         None => node
                             .text_color(t.surface)
                             .text_size(px(8.5))
