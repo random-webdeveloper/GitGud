@@ -46,7 +46,7 @@ To publish a release, raise `version` in `Cargo.toml` and push to `main`
 (optionally with a tag `v<version>`). The workflow starts when `Cargo.toml`
 changes or a `v*` tag is pushed, and only builds when there is no release
 `v<version>` yet; it then publishes the release `v<version>` with the
-packages (`.tar.gz`, `.zip`, and `GitGud.app` zipped for macOS). The
+packages (Linux `.tar.gz`, Windows `.zip`, and `GitGud.app` zipped for macOS). The
 "Run workflow" button in the Actions tab releases the current version by hand if
 it isn't released yet. The macOS app is only ad-hoc signed (no Apple Developer ID), so
 macOS refuses the first launch: open System Settings → Privacy & Security and

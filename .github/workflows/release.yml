@@ -109,6 +109,8 @@ jobs:
           if [ -d dist/GitGud.app ]; then
             version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
             ditto -c -k --keepParent dist/GitGud.app "dist/GitGud-$version-macos-$(uname -m).app.zip"
+            # only the app goes into the release, not the bare darwin binary
+            rm -f dist/*.tar.gz
           fi
 
       - name: Build and package (Windows)
