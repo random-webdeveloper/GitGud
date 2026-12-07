@@ -1,0 +1,111 @@
+mod accounts;
+mod assets;
+mod git;
+mod highlight;
+mod state;
+mod theme;
+mod ui;
+
+use gpui::{
+    App, Application, Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, actions, point, prelude::*, px, size,
+};
+use std::borrow::Cow;
+
+actions!(gitgud, [Quit]);
+
+/// Preferred UI faces, closest to Product Sans first.
+const SANS: &[&str] = &[
+    "Google Sans Flex",
+    "Google Sans",
+    "Product Sans",
+    "Figtree",
+    "Outfit",
+    "Inter",
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    "SF Pro Text",
+    "Adwaita Sans",
+    "Cantarell",
+    "Noto Sans",
+    "Roboto",
+    "Liberation Sans",
+];
+const MONO: &[&str] = &[
+    "Google Sans Code",
+    "JetBrains Mono",
+    "Fira Code",
+    "Cascadia Code",
+    "SF Mono",
+    "Menlo",
+    "Consolas",
+    "Adwaita Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+];
+
+/// Bundled fonts (SIL OFL 1.1, see assets/fonts). Embedded so a release
+/// build is a single self-contained binary.
+const BUNDLED_FONTS: &[&[u8]] = &[
+    include_bytes!("../assets/fonts/GoogleSansFlex-Regular.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansFlex-Medium.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansFlex-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansFlex-Bold.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansFlex-ExtraBold.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansCode-Regular.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansCode-Medium.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansCode-Bold.ttf"),
+];
+
+fn load_bundled_fonts(cx: &mut App) {
+    let fonts = BUNDLED_FONTS.iter().map(|b| Cow::Borrowed(*b)).collect();
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        eprintln!("GitGud: could not load fonts: {e}");
+    }
+}
+
+fn pick_font(available: &[String], wanted: &[&str], fallback: &str) -> String {
+    wanted
+        .iter()
+        .find(|w| available.iter().any(|a| a.eq_ignore_ascii_case(w)))
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn main() {
+    Application::new().with_assets(assets::Assets).run(|cx: &mut App| {
+        load_bundled_fonts(cx);
+        let names = cx.text_system().all_font_names();
+        let sans = pick_font(&names, SANS, ".SystemUIFont");
+        let mono = pick_font(&names, MONO, "monospace");
+        theme::init(sans, mono);
+        let saved = state::AppState::load();
+        theme::set_light(saved.light);
+        theme::set_text_size(saved.text_size);
+
+        ui::text_input::bind_keys(cx);
+        ui::shortcuts::bind_keys(cx);
+        cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("GitGud".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(12.), px(11.))),
+                }),
+                window_decorations: Some(WindowDecorations::Client),
+                window_background: WindowBackgroundAppearance::Transparent,
+                window_min_size: Some(size(px(960.), px(600.))),
+                app_id: Some("dev.gitgud.GitGud".into()),
+                ..Default::default()
+            },
+            |window, cx| cx.new(|cx| ui::workspace::Workspace::new(window, cx)),
+        )
+        .expect("could not open window");
+        cx.activate(true);
+    });
+}

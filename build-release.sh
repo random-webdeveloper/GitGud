@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Build an optimised GitGud release and package it.
+#
+#   ./build-release.sh            build + package into dist/
+#   ./build-release.sh --install  … and install for the current user
+#                                 (Linux: ~/.local, with menu entry + icon)
+#
+# Output: dist/gitgud-<version>-<os>-<arch>/ and a .tar.gz next to it
+# (on macOS additionally dist/GitGud.app).
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+export PATH="$HOME/.cargo/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+
+INSTALL=0
+[ "${1:-}" = "--install" ] && INSTALL=1
+
+APP_ID="dev.gitgud.GitGud"
+VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m)
+NAME="gitgud-$VERSION-$OS-$ARCH"
+OUT="dist/$NAME"
+
+echo "▸ Building GitGud $VERSION ($OS/$ARCH, release) …"
+start=$(date +%s)
+cargo build --release
+echo "  done in $(( $(date +%s) - start )) s"
+
+echo "▸ Packaging $OUT"
+rm -rf "$OUT" && mkdir -p "$OUT/licenses"
+cp target/release/gitgud "$OUT/"
+cp assets/logo/gitgud.svg "$OUT/$APP_ID.svg"
+cp assets/logo/gitgud-256.png "$OUT/$APP_ID.png"
+cp assets/fonts/*-OFL.txt assets/fonts/*-TRADEMARKS.md "$OUT/licenses/"
+
+# Desktop entry; the file name matches the window's app_id, so desktops
+# (KDE, GNOME) show the GitGud icon in task bars and switchers.
+cat > "$OUT/$APP_ID.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=GitGud
+Comment=Git client
+Exec=gitgud
+Icon=$APP_ID
+Terminal=false
+Categories=Development;RevisionControl;
+StartupWMClass=$APP_ID
+EOF
+
+tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+size=$(du -h "$OUT/gitgud" | cut -f1)
+echo "  binary: $size, archive: dist/$NAME.tar.gz"
+
+if [ "$OS" = "darwin" ]; then
+    echo "▸ Creating dist/GitGud.app"
+    APPDIR="dist/GitGud.app/Contents"
+    rm -rf dist/GitGud.app && mkdir -p "$APPDIR/MacOS" "$APPDIR/Resources"
+    cp target/release/gitgud "$APPDIR/MacOS/gitgud"
+    if command -v iconutil >/dev/null && command -v sips >/dev/null; then
+        ICONSET=$(mktemp -d)/gitgud.iconset && mkdir -p "$ICONSET"
+        for s in 16 32 128 256 512; do
+            sips -z $s $s assets/logo/gitgud-512.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+            sips -z $((s*2)) $((s*2)) assets/logo/gitgud-512.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+        done
+        iconutil -c icns "$ICONSET" -o "$APPDIR/Resources/gitgud.icns"
+    fi
+    cat > "$APPDIR/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>GitGud</string>
+  <key>CFBundleIdentifier</key><string>$APP_ID</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleExecutable</key><string>gitgud</string>
+  <key>CFBundleIconFile</key><string>gitgud</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+EOF
+fi
+
+if [ $INSTALL = 1 ]; then
+    if [ "$OS" != "linux" ]; then
+        echo "--install is only implemented for Linux; on macOS copy dist/GitGud.app to /Applications." >&2
+        exit 1
+    fi
+    echo "▸ Installing for $USER"
+    PREFIX="$HOME/.local"
+    mkdir -p "$PREFIX/opt/gitgud" "$PREFIX/bin" "$PREFIX/share/applications" \
+             "$PREFIX/share/icons/hicolor/scalable/apps" "$PREFIX/share/icons/hicolor/256x256/apps"
+    cp -r "$OUT"/. "$PREFIX/opt/gitgud/"
+    ln -sf "$PREFIX/opt/gitgud/gitgud" "$PREFIX/bin/gitgud"
+    # absolute icon path: works even where the user icon dir has no theme index
+    sed -e "s|^Exec=gitgud|Exec=$PREFIX/opt/gitgud/gitgud|" \
+        -e "s|^Icon=.*|Icon=$PREFIX/share/icons/hicolor/scalable/apps/$APP_ID.svg|" \
+        "$OUT/$APP_ID.desktop" > "$PREFIX/share/applications/$APP_ID.desktop"
+    cp "$OUT/$APP_ID.svg" "$PREFIX/share/icons/hicolor/scalable/apps/"
+    cp "$OUT/$APP_ID.png" "$PREFIX/share/icons/hicolor/256x256/apps/"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$PREFIX/share/applications" || true
+    # let the desktop pick up the new entry right away (KDE / GNOME)
+    for tool in kbuildsycoca6 kbuildsycoca5; do
+        command -v $tool >/dev/null && { $tool >/dev/null 2>&1 || true; break; }
+    done
+    echo "  installed: $PREFIX/bin/gitgud + menu entry \"GitGud\""
+fi
+
+echo "✓ Finished"

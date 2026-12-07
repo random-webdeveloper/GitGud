@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>GitGud</title>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#000000"/>
+  <g fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M176.0 259.0 Q176.0 331.0 258.0 331.0"/>
+    <path d="M230.2 124.9 A78 78 0 1 0 254.0 181.0 L180.0 181.0"/>
+    <path d="M390.2 274.9 A78 78 0 1 0 414.0 331.0 L340.0 331.0"/>
+  </g>
+  <g fill="#ffffff" stroke="#000000" stroke-width="10">
+    <circle cx="230.2" cy="124.9" r="20"/>
+    <circle cx="180.0" cy="181.0" r="20"/>
+    <circle cx="176.0" cy="259.0" r="20"/>
+    <circle cx="390.2" cy="274.9" r="20"/>
+    <circle cx="340.0" cy="331.0" r="20"/>
+    <circle cx="258.0" cy="331.0" r="20"/>
+  </g>
+</svg>

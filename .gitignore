@@ -1,0 +1,5 @@
+/target
+/.cargo/linkshims
+/.cargo/config.toml
+/GitGud.desktop
+/dist

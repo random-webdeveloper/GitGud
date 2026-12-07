@@ -1,0 +1,59 @@
+//! Persisted app state: open tabs and recently used repositories.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct AppState {
+    #[serde(default)]
+    pub open_tabs: Vec<PathBuf>,
+    #[serde(default)]
+    pub active_tab: usize,
+    #[serde(default)]
+    pub recent: Vec<PathBuf>,
+    /// light theme instead of dark
+    #[serde(default)]
+    pub light: bool,
+    /// base UI text size in px (12 = default)
+    #[serde(default = "default_text_size")]
+    pub text_size: f32,
+}
+
+fn default_text_size() -> f32 {
+    12.
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size() }
+    }
+}
+
+fn file() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("gitgud").join("state.json"))
+}
+
+impl AppState {
+    pub fn load() -> Self {
+        file()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let Some(f) = file() else { return };
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(f, json);
+        }
+    }
+
+    pub fn remember(&mut self, path: &PathBuf) {
+        self.recent.retain(|p| p != path);
+        self.recent.insert(0, path.clone());
+        self.recent.truncate(12);
+    }
+}
