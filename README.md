@@ -71,6 +71,19 @@ longer builds with current `libc` versions.
   "Bad signature" / "can't verify" with the signer in the commit details
   (`git log --format=%G?`); unsigned commits cost no gpg call.
 
+## Author pictures
+
+Commits show the author's picture in the graph and the commit details:
+
+- **GitHub noreply addresses** (`12345+name@users.noreply.github.com`) always
+  show the GitHub picture – only the image is downloaded, no API call.
+- **Gravatar** is off by default: it sends a hash of every author's e-mail to
+  gravatar.com. Turn it on in Settings → Author pictures.
+- Everyone else gets their initials.
+
+Pictures are cached in `~/.cache/gitgud/avatars` (one week; a missing picture
+is asked for again after a day).
+
 ## Keyboard shortcuts
 
 | Action | Linux / Windows | macOS |
@@ -107,6 +120,7 @@ dropped on the free titlebar moves to the end. The order is remembered.
 | File | Contents |
 |---|---|
 | `src/main.rs` | Window (without system chrome), font selection |
+| `src/avatars.rs` | Commit author pictures (GitHub noreply, Gravatar) with disk cache |
 | `src/theme.rs` | Material 3 colours (dark / light), sizes, runtime text size |
 | `src/highlight.rs` | Syntax highlighting (syntect, pure-Rust regex) |
 | `src/git/mod.rs` | Reading via libgit2: branches, remotes, tags, submodules, stashes, worktrees, commits, status, commit details, undo state |
@@ -123,5 +137,5 @@ dropped on the free titlebar moves to the end. The order is remembered.
 | `src/ui/context_menu.rs` | Context menus for commits, files, branches, tags, stashes, remotes … |
 | `src/ui/rebase_dialog.rs` | Interactive rebase dialog |
 | `src/ui/overlay.rs` | Tooltips, confirmation and input dialogs |
-| `src/ui/settings.rs` | Settings (theme, text size, per-repository git identity) |
+| `src/ui/settings.rs` | Settings (theme, text size, Gravatar, per-repository git identity) |
 | `src/ui/text_input.rs` | Single- and multi-line text field |

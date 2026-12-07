@@ -73,6 +73,13 @@ impl Workspace {
         cx.refresh_windows();
     }
 
+    fn set_gravatar(&mut self, on: bool, cx: &mut Context<Self>) {
+        crate::avatars::set_gravatar(on);
+        self.state.gravatar = on;
+        self.state.save();
+        crate::avatars::reset(cx);
+    }
+
     fn save_identity(&mut self, cx: &mut Context<Self>) {
         let Some(s) = self.settings.as_mut() else { return };
         let Some((path, _)) = s.repo.clone() else { return };
@@ -102,6 +109,7 @@ impl Workspace {
         let size = window.viewport_size();
         let light = !t.dark;
         let current = theme::text_size();
+        let gravatar = self.state.gravatar;
         let changed = (s.name.read(cx).text().trim(), s.email.read(cx).text().trim()) != (s.initial.0.as_str(), s.initial.1.as_str());
 
         let label = |text: &'static str| div().text_size(theme::text_sm()).font_weight(FontWeight::BOLD).text_color(t.on_surface_variant).child(text);
@@ -236,6 +244,30 @@ impl Workspace {
                             .child(label("APPEARANCE"))
                             .child(row("Theme", theme_ctl.into_any_element()))
                             .child(row("Text size", size_ctl.into_any_element()))
+                            .child(label("AUTHOR PICTURES"))
+                            .child(
+                                div()
+                                    .id("gravatar")
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(10.))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| this.set_gravatar(!gravatar, cx)))
+                                    .child(div().pt(px(1.)).child(super::overlay::checkbox(gravatar)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.))
+                                            .child("Load pictures from Gravatar")
+                                            .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
+                                                "Sends a hash of each commit author's e-mail to gravatar.com. \
+                                                 GitHub noreply addresses always show the GitHub picture.",
+                                            )),
+                                    ),
+                            )
                             .child(div().h(px(1.)).bg(t.outline_variant.opacity(0.6)))
                             .child(identity)
                             .child(

@@ -603,7 +603,7 @@ impl RepoView {
                                     .flex()
                                     .items_center()
                                     .gap(px(10.))
-                                    .child(avatar(&d.initials, color, px(32.)))
+                                    .child(avatar(&d.initials, color, px(32.), crate::avatars::get(&d.email, cx)))
                                     .child(
                                         div()
                                             .flex_1()

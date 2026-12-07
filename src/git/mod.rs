@@ -61,6 +61,7 @@ pub struct CommitInfo {
     pub summary: String,
     pub author: String,
     pub initials: String,
+    pub email: String,
     pub parents: Vec<Oid>,
 }
 
@@ -482,6 +483,7 @@ pub fn load(path: &Path, show_all: bool, with_wip: bool) -> Result<RepoData> {
             oid,
             summary: c.summary().unwrap_or("").to_string(),
             initials: initials(&author),
+            email: c.author().email().unwrap_or("").to_string(),
             author,
             parents: c.parent_ids().collect(),
         });

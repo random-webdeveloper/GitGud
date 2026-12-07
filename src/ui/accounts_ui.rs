@@ -452,7 +452,7 @@ impl Workspace {
                     })
                     .await;
                 let Ok((url, bytes)) = result else { return };
-                let Some(format) = image_format_of(&bytes) else { return };
+                let Some(format) = crate::avatars::image_format_of(&bytes) else { return };
                 this.update(cx, |this, cx| {
                     if let Some(a) = this.accounts.accounts.iter_mut().find(|a| avatar_key(a) == avatar_key(&account)) {
                         if a.avatar_url.as_deref() != Some(url.as_str()) {
@@ -993,18 +993,6 @@ impl gpui::Global for AccountsGlobal {}
 
 pub fn avatar_key(a: &Account) -> String {
     format!("{}/{}", a.host, a.username)
-}
-
-fn image_format_of(bytes: &[u8]) -> Option<gpui::ImageFormat> {
-    use gpui::ImageFormat::*;
-    Some(match bytes {
-        [0x89, b'P', b'N', b'G', ..] => Png,
-        [0xFF, 0xD8, ..] => Jpeg,
-        [b'G', b'I', b'F', ..] => Gif,
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Webp,
-        _ if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") => Svg,
-        _ => return None,
-    })
 }
 
 /// One round profile picture (image, or initials until it has loaded).

@@ -264,7 +264,17 @@ pub fn path_label(path: &str) -> Div {
         .child(div().text_color(t.on_surface).truncate().child(name.to_string()))
 }
 
-pub fn avatar(initials: &str, color: Hsla, size: Pixels) -> Div {
+/// Round author picture, or the initials on `color` without one.
+pub fn avatar(initials: &str, color: Hsla, size: Pixels, image: Option<std::sync::Arc<gpui::Image>>) -> Div {
+    if let Some(img) = image {
+        return div()
+            .size(size)
+            .flex_none()
+            .rounded(theme::RADIUS_FULL)
+            .overflow_hidden()
+            .bg(color)
+            .child(gpui::img(img).size_full().rounded(theme::RADIUS_FULL));
+    }
     div()
         .size(size)
         .flex_none()

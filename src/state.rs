@@ -17,6 +17,9 @@ pub struct AppState {
     /// base UI text size in px (12 = default)
     #[serde(default = "default_text_size")]
     pub text_size: f32,
+    /// load commit author pictures from Gravatar (sends e-mail hashes there)
+    #[serde(default)]
+    pub gravatar: bool,
 }
 
 fn default_text_size() -> f32 {
@@ -25,7 +28,7 @@ fn default_text_size() -> f32 {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size() }
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false }
     }
 }
 

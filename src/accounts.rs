@@ -302,6 +302,16 @@ pub fn fetch_user(provider: Provider, host: &str, token: &str) -> Result<UserInf
     Ok(UserInfo { username, name: s(&v, "name").filter(|n| !n.is_empty()), avatar_url: s(&v, "avatar_url") })
 }
 
+/// Download an image; `None` when the server has none (HTTP 404 / 410).
+pub fn fetch_image(url: &str) -> Result<Option<Vec<u8>>> {
+    let mut resp = AGENT.get(url).call()?;
+    match resp.status().as_u16() {
+        404 | 410 => Ok(None),
+        s if s >= 400 => bail!("image: HTTP {s}"),
+        _ => Ok(Some(resp.body_mut().with_config().limit(5 * 1024 * 1024).read_to_vec()?)),
+    }
+}
+
 /// Download a profile picture (small size where the host supports it).
 pub fn download_avatar(url: &str) -> Result<Vec<u8>> {
     let url = if url.contains("avatars.githubusercontent.com") {

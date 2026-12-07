@@ -17,6 +17,7 @@ futures = "0.3"
 imagesize = "0.15"
 ureq = { version = "3", features = ["json"] }
 keyring = "4"
+sha2 = "0.10"
 syntect = { version = "5", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy", "parsing"] }
 
 [profile.dev]

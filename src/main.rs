@@ -1,4 +1,5 @@
 mod accounts;
+mod avatars;
 mod assets;
 mod git;
 mod highlight;
@@ -82,6 +83,7 @@ fn main() {
         let saved = state::AppState::load();
         theme::set_light(saved.light);
         theme::set_text_size(saved.text_size);
+        avatars::set_gravatar(saved.gravatar);
 
         ui::text_input::bind_keys(cx);
         ui::shortcuts::bind_keys(cx);
