@@ -1,18 +1,19 @@
-# Every push to main builds GitGud for Linux (in a Fedora container, so it
-# matches Fedora / Fedora Atomic), Windows and macOS and publishes a GitHub
-# release with the packages.
+# A new version in Cargo.toml on main builds GitGud for Linux (in a Fedora
+# container, so it matches Fedora / Fedora Atomic), Windows and macOS and
+# publishes a GitHub release v<version> with the packages.
 #
-# Tag / release name: v<version from Cargo.toml>-<run number>, e.g. v0.1.0-12.
-# Pushes that only touch Markdown files don't trigger a build.
+# Only pushes that change Cargo.toml start the workflow, and it only builds
+# when there is no tag v<version> yet – other changes to Cargo.toml (new
+# dependencies …) end after a few seconds.
 
 name: Release
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-  workflow_dispatch: # "Run workflow" button in the Actions tab
+    paths:
+      - Cargo.toml
+  workflow_dispatch: # "Run workflow" button: releases the current version if it isn't released yet
 
 permissions:
   contents: write # create the tag and the release
@@ -25,8 +26,32 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: New version?
+        id: check
+        run: |
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released – nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New version v$version – building a release."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build (${{ matrix.name }})
+    needs: version
+    if: needs.version.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -86,18 +111,9 @@ jobs:
 
   release:
     name: Publish release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Version
-        id: version
-        run: |
-          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
-          echo "tag=v$version-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-          echo "name=GitGud $version (build ${{ github.run_number }})" >> "$GITHUB_OUTPUT"
-
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -105,8 +121,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.name }}
+          tag_name: v${{ needs.version.outputs.version }}
+          name: GitGud ${{ needs.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
