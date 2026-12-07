@@ -1,4 +1,5 @@
-//! Left sidebar: branches (local / remote), tags, submodules, stashes.
+//! Left sidebar: branches (local / remote) on top; worktrees, tags, submodules
+//! and stashes docked at the bottom.
 
 use gpui::{AnyElement, Context, FontWeight, ElementId, div, prelude::*, px};
 
@@ -109,8 +110,9 @@ impl RepoView {
                     );
                 }
             }
-            rows.push(div().h(px(4.)).into_any_element());
         }
+        // worktrees go to the bottom group with tags, submodules, stashes
+        let worktree_rows = std::mem::take(&mut rows);
 
         // ---- Branches -------------------------------------------------------
         let branch_count = if self.remote_mode {
@@ -258,6 +260,11 @@ impl RepoView {
             }
         }
 
+        // branches fill the top; everything below docks at the bottom of the
+        // sidebar and opens upwards
+        let branch_rows = std::mem::take(&mut rows);
+        rows = worktree_rows;
+
         // ---- Tags (only when there are any) ---------------------------------------
         if !data.tags.is_empty() {
         rows.push(
@@ -383,7 +390,21 @@ impl RepoView {
                         .child(div().flex_1().min_w_0().overflow_hidden().child(self.filter.clone())),
                 ),
             )
-            .child(div().id("sidebar-scroll").flex_1().min_h_0().overflow_y_scroll().pb(px(8.)).children(rows))
+            .child(div().id("sidebar-scroll").flex_1().min_h_0().overflow_y_scroll().pb(px(8.)).children(branch_rows))
+            .when(!rows.is_empty(), |s| {
+                s.child(
+                    div()
+                        .id("sidebar-bottom")
+                        .flex_none()
+                        .max_h(gpui::relative(0.5))
+                        .overflow_y_scroll()
+                        .pt(px(2.))
+                        .pb(px(6.))
+                        .border_t_1()
+                        .border_color(t.outline_variant.opacity(0.5))
+                        .children(rows),
+                )
+            })
             .into_any_element()
     }
 }
