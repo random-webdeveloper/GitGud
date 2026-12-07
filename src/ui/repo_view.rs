@@ -568,6 +568,14 @@ impl RepoView {
         cx.notify();
     }
 
+    /// The primary remote for the profile menu: (title "GitHub · origin",
+    /// connected account, URL, web page of the repository).
+    pub fn connection(&self) -> Option<(String, Option<String>, String, Option<String>)> {
+        let r = self.data.as_ref()?.primary_remote()?;
+        let account = crate::accounts::remote_host(&r.url).and_then(|h| crate::accounts::account_for_host(&h));
+        Some((format!("{} · {}", r.host.label(), r.name), account, r.url.clone(), self.remote_web_url()))
+    }
+
     fn remote_web_url(&self) -> Option<String> {
         let url = self.data.as_ref()?.primary_remote()?.url.clone();
         let url = url.trim_end_matches(".git").to_string();
@@ -627,15 +635,6 @@ impl RepoView {
             .unwrap_or_else(|| "HEAD (detached)".into());
         let ahead = data.as_ref().map(|d| d.ahead).unwrap_or(0);
         let has_stash = data.as_ref().is_some_and(|d| !d.stashes.is_empty());
-        let host = data.as_ref().and_then(|d| {
-            d.primary_remote().map(|r| {
-                let account = crate::accounts::remote_host(&r.url).and_then(|h| crate::accounts::account_for_host(&h));
-                match account {
-                    Some(user) => format!("{} · {} · @{user}", r.host.label(), r.name),
-                    None => format!("{} · {}", r.host.label(), r.name),
-                }
-            })
-        });
         let user = data.as_ref().and_then(|d| d.user_name.clone()).map(|n| git::initials(&n));
         let busy = self.busy.is_some();
         let mode = self.pull_mode;
@@ -834,7 +833,6 @@ impl RepoView {
             });
 
         let divider = || div().w(px(1.)).h(px(24.)).mx(px(6.)).bg(t.outline_variant.opacity(0.5));
-        let web = self.remote_web_url();
 
         div()
             .h(theme::TOOLBAR_H)
@@ -924,32 +922,6 @@ impl RepoView {
                         })),
                     ),
             )
-            .when_some(host, |s, host| {
-                s.child(
-                    div()
-                        .id("remote-chip")
-                        .ml(px(6.))
-                        .h(px(30.))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .rounded(theme::RADIUS_FULL)
-                        .border_1()
-                        .border_color(t.outline_variant)
-                        .text_size(theme::text_sm())
-                        .text_color(t.on_surface_variant)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(t.hover))
-                        .on_click(move |_, _, cx| {
-                            if let Some(u) = &web {
-                                cx.open_url(u);
-                            }
-                        })
-                        .child(icon(Icon::Hub, px(13.), t.on_surface_variant))
-                        .child(host),
-                )
-            })
             .child({
                 let me = cx.entity().downgrade();
                 div().ml(px(6.)).child(super::accounts_ui::profile_button(user, cx, move |at, _, cx| {

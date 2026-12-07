@@ -406,6 +406,48 @@ impl Workspace {
                 .child(label)
         };
         let has_rows = !rows.is_empty();
+        // the remote of the repository in the active tab
+        let connection = match self.tabs.get(self.active) {
+            Some(super::workspace::Tab::Repo(v)) => v.read(cx).connection(),
+            _ => None,
+        };
+        let connection = connection.map(|(title, account, url, web)| {
+            div()
+                .px(px(12.))
+                .pt(px(4.))
+                .pb(px(6.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(div().text_size(theme::text_xs()).font_weight(FontWeight::BOLD).text_color(t.outline).child("THIS REPOSITORY"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(icon(Icon::Hub, px(16.), t.on_surface_variant))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(match &account {
+                                    Some(a) => format!("{title} · @{a}"),
+                                    None => title.clone(),
+                                }))
+                                .child(div().text_size(theme::text_sm()).text_color(t.outline).truncate().child(url)),
+                        )
+                        .when_some(web, |s, web| {
+                            s.child(
+                                icon_button("open-remote", Icon::External, px(26.), move |_, _, cx| cx.open_url(&web))
+                                    .tooltip(tooltip("Open in browser")),
+                            )
+                        }),
+                )
+                .when(account.is_none(), |s| {
+                    s.child(div().text_size(theme::text_xs()).text_color(t.outline).child("No account connected for this host – git's own credentials are used."))
+                })
+        });
+        let has_connection = connection.is_some();
         Some(
             deferred(
                 anchored().position(at).anchor(gpui::Corner::TopRight).snap_to_window_with_margin(px(8.)).child(
@@ -421,6 +463,8 @@ impl Workspace {
                             this.account_menu = false;
                             cx.notify();
                         }))
+                        .children(connection)
+                        .when(has_connection, |s| s.child(div().my(px(4.)).h(px(1.)).bg(t.outline_variant.opacity(0.6))))
                         .children(rows)
                         .when(has_rows, |s| s.child(div().my(px(4.)).h(px(1.)).bg(t.outline_variant.opacity(0.6))))
                         .child(item("connect-github", "Connect GitHub …", Provider::GitHub))
