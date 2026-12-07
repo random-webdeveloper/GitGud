@@ -438,3 +438,132 @@ pub fn checkbox(on: bool) -> impl IntoElement {
         .when(!on, |s| s.border_2().border_color(t.on_surface_variant))
         .when(on, |s| s.child(super::components::icon(crate::assets::Icon::Check, px(14.), t.on_primary)))
 }
+
+// ---- error details ---------------------------------------------------------------------
+
+/// The line of a git error worth showing in the status bar: the first
+/// "fatal:" / "error:" / rejected / denied line, otherwise the first line.
+pub fn error_summary(msg: &str) -> String {
+    let lines: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let key = lines.iter().find(|l| {
+        let l = l.to_lowercase();
+        l.contains("fatal:") || l.contains("error:") || l.contains("[rejected]") || l.contains("denied") || l.contains("conflict")
+    });
+    key.or(lines.first()).copied().unwrap_or("").to_string()
+}
+
+/// A plain-language hint for common git failures.
+pub fn error_hint(msg: &str) -> Option<&'static str> {
+    let m = msg.to_lowercase();
+    if m.contains("could not read username") || m.contains("authentication failed") || m.contains("invalid username or password") || m.contains("terminal prompts disabled") {
+        Some("Git couldn't log in to the server. Connect your GitHub / GitLab account in the profile menu (top right), or set up an SSH key or a credential helper.")
+    } else if m.contains("permission denied (publickey)") {
+        Some("The server rejected your SSH key. Add your public key to your account on the server, or use an HTTPS remote with a connected account.")
+    } else if m.contains("403") || m.contains("permission to") && m.contains("denied") {
+        Some("You are logged in but have no write access to this repository (or the token lacks the needed permission).")
+    } else if m.contains("[rejected]") && (m.contains("non-fast-forward") || m.contains("fetch first")) {
+        Some("The remote has commits you don't have yet. Pull first, then push again.")
+    } else if m.contains("stale info") {
+        Some("Force push with lease refused: someone pushed in the meantime. Fetch and check their commits first.")
+    } else if m.contains("no upstream") || m.contains("has no upstream branch") {
+        Some("This branch has no upstream yet. Use Push in the branch's context menu or set an upstream.")
+    } else if m.contains("does not appear to be a git repository") {
+        Some("That remote doesn't exist in this repository. Check the remotes in the sidebar (Remote view) or add one.")
+    } else if m.contains("could not resolve host") || m.contains("network is unreachable") || m.contains("connection timed out") {
+        Some("The server isn't reachable. Check the network connection and the remote URL.")
+    } else if m.contains("would be overwritten") || m.contains("please commit your changes or stash them") {
+        Some("Uncommitted changes are in the way. Commit or stash them first.")
+    } else {
+        None
+    }
+}
+
+impl RepoView {
+    pub(super) fn render_error_detail(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let t = theme();
+        let msg = self.error_detail.clone()?;
+        let size = window.viewport_size();
+        let hint = error_hint(&msg);
+        let copy_text = msg.clone();
+        Some(
+            deferred(anchored().position(gpui::point(px(0.), px(0.))).child(
+                div()
+                    .id("error-scrim")
+                    .w(size.width)
+                    .h(size.height)
+                    .bg(gpui::hsla(0., 0., 0., 0.5))
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.error_detail = None;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .id("error-card")
+                            .w(px(620.))
+                            .max_h(size.height * 0.8)
+                            .p(px(24.))
+                            .rounded(px(28.))
+                            .bg(t.surface_high)
+                            .shadow_lg()
+                            .flex()
+                            .flex_col()
+                            .gap(px(14.))
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .child(super::components::icon(crate::assets::Icon::Warning, px(20.), t.error))
+                                    .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Something went wrong")),
+                            )
+                            .when_some(hint, |s, h| {
+                                s.child(
+                                    div()
+                                        .p(px(12.))
+                                        .rounded(theme::RADIUS)
+                                        .bg(t.primary.opacity(0.10))
+                                        .line_height(px(18.))
+                                        .child(h),
+                                )
+                            })
+                            .child(div().text_size(theme::text_sm()).font_weight(FontWeight::BOLD).text_color(t.on_surface_variant).child("GIT OUTPUT"))
+                            .child(
+                                div()
+                                    .id("error-text")
+                                    .flex_1()
+                                    .min_h(px(60.))
+                                    .max_h(px(320.))
+                                    .overflow_y_scroll()
+                                    .p(px(12.))
+                                    .rounded(theme::RADIUS)
+                                    .bg(t.surface_lowest)
+                                    .font_family(t.font_mono.clone())
+                                    .text_size(theme::text_sm())
+                                    .line_height(px(17.))
+                                    .children(msg.lines().map(|l| div().child(l.to_string()))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .gap(px(8.))
+                                    .child(button("error-copy", "Copy").kind(ButtonKind::Outlined).height(34.).on_click(move |_, _, cx| {
+                                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone()))
+                                    }))
+                                    .child(button("error-close", "Close").kind(ButtonKind::Filled).height(34.).on_click(cx.listener(|this, _, _, cx| {
+                                        this.error_detail = None;
+                                        cx.notify();
+                                    }))),
+                            ),
+                    ),
+            ))
+            .with_priority(3)
+            .into_any_element(),
+        )
+    }
+}

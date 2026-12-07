@@ -334,6 +334,8 @@ impl RepoView {
         if self.confirm.is_some() {
             // a confirmation on top of another dialog only closes itself
             self.confirm = None;
+        } else if self.error_detail.is_some() {
+            self.error_detail = None;
         } else if self.prompt.is_some() || self.rebase.is_some() || self.context_menu.is_some() || self.pull_menu || self.branch_popover {
             self.prompt = None;
             self.rebase = None;

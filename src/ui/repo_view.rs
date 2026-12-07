@@ -69,6 +69,8 @@ pub struct RepoView {
     pub(super) context_menu: Option<super::context_menu::ContextMenu>,
     pub(super) confirm: Option<super::overlay::Confirm>,
     pub(super) prompt: Option<super::overlay::Prompt>,
+    /// full text of the last error, shown in a dialog
+    pub(super) error_detail: Option<String>,
     pub(super) rebase: Option<super::rebase_dialog::RebaseDialog>,
     /// open this repository in a tab once the running op succeeded
     pub(super) pending_open: Option<PathBuf>,
@@ -161,6 +163,7 @@ impl RepoView {
             context_menu: None,
             confirm: None,
             prompt: None,
+            error_detail: None,
             rebase: None,
             pending_open: None,
             search_hits: Vec::new(),
@@ -992,9 +995,18 @@ impl RepoView {
                         .id("toast")
                         .max_w(px(520.))
                         .truncate()
-                        .cursor_pointer()
                         .text_color(if err { t.error } else { t.added })
-                        .child(msg.lines().next().unwrap_or("").to_string()),
+                        .when(err, |s| {
+                            let full = msg.clone();
+                            s.cursor_pointer()
+                                .hover(|s| s.underline())
+                                .tooltip(super::overlay::tooltip("Show details"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.error_detail = Some(full.clone());
+                                    cx.notify();
+                                }))
+                        })
+                        .child(if err { super::overlay::error_summary(&msg) } else { msg.lines().next().unwrap_or("").to_string() }),
                 )
             })
             .when(d.is_some_and(|d| d.lfs), |s| {
@@ -1096,6 +1108,7 @@ impl Render for RepoView {
             .children(self.render_context_menu(cx))
             .children(self.render_rebase(window, cx))
             .children(self.render_prompt(window, cx))
+            .children(self.render_error_detail(window, cx))
             .children(self.render_confirm(window, cx))
     }
 }

@@ -835,6 +835,15 @@ pub mod progress {
         Some(Progress { phase: phase.trim().to_string(), percent: Some(percent), detail })
     }
 
+    /// Progress summaries without a percentage ("Enumerating objects: 8,
+    /// done.", "Total 5 (delta 2), reused 0 …") – not worth showing.
+    fn is_chatter(line: &str) -> bool {
+        let l = line.trim().trim_start_matches("remote:").trim();
+        ["Enumerating objects", "Counting objects", "Compressing objects", "Writing objects", "Receiving objects", "Resolving deltas", "Delta compression", "Total "]
+            .iter()
+            .any(|p| l.starts_with(p))
+    }
+
     pub(super) fn run(mut cmd: Command, args: &[&str], envs: &[(&str, &str)], sink: &Sink) -> Result<String> {
         let mut all: Vec<&str> = vec![args[0], "--progress"];
         all.extend(&args[1..]);
@@ -865,7 +874,7 @@ pub mod progress {
                     line.clear();
                     match parse(&text) {
                         Some(p) => *sink.lock().unwrap() = Some(p),
-                        None if !text.trim().is_empty() => messages.push(text),
+                        None if !text.trim().is_empty() && !is_chatter(&text) => messages.push(text),
                         None => {}
                     }
                 } else {
@@ -896,6 +905,9 @@ pub mod progress {
             let p = super::parse("remote: Counting objects: 100% (5/5), done.").unwrap();
             assert_eq!((p.phase.as_str(), p.percent, p.detail.as_str()), ("Counting objects", Some(100), ""));
             assert!(super::parse("To github.com:me/repo.git").is_none());
+            assert!(super::is_chatter("Enumerating objects: 8, done."));
+            assert!(super::is_chatter("remote: Total 5 (delta 2), reused 0 (delta 0)"));
+            assert!(!super::is_chatter("fatal: could not read Username for 'https://github.com'"));
         }
     }
 }
