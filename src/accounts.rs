@@ -16,7 +16,8 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const KEYRING_SERVICE: &str = "dev.gitgud.GitGud";
-const GITHUB_SCOPES: &str = "repo read:user";
+/// `workflow` is needed to push changes to `.github/workflows/*`.
+const GITHUB_SCOPES: &str = "repo read:user workflow";
 const GITLAB_SCOPES: &str = "read_user read_api read_repository write_repository";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

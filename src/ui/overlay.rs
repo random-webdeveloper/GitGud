@@ -447,7 +447,7 @@ pub fn error_summary(msg: &str) -> String {
     let lines: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let key = lines.iter().find(|l| {
         let l = l.to_lowercase();
-        l.contains("fatal:") || l.contains("error:") || l.contains("[rejected]") || l.contains("denied") || l.contains("conflict")
+        l.contains("fatal:") || l.contains("error:") || l.contains("rejected]") || l.contains("denied") || l.contains("conflict")
     });
     key.or(lines.first()).copied().unwrap_or("").to_string()
 }
@@ -455,7 +455,9 @@ pub fn error_summary(msg: &str) -> String {
 /// A plain-language hint for common git failures.
 pub fn error_hint(msg: &str) -> Option<&'static str> {
     let m = msg.to_lowercase();
-    if m.contains("could not read username") || m.contains("authentication failed") || m.contains("invalid username or password") || m.contains("terminal prompts disabled") {
+    if m.contains("without `workflow` scope") {
+        Some("The commit changes a GitHub Actions workflow, and GitGud's GitHub login was made without permission for that. Sign out of the GitHub account (profile menu → account settings) and connect it again – the new login asks for the workflow permission.")
+    } else if m.contains("could not read username") || m.contains("authentication failed") || m.contains("invalid username or password") || m.contains("terminal prompts disabled") {
         Some("Git couldn't log in to the server. Connect your GitHub / GitLab account in the profile menu (top right), or set up an SSH key or a credential helper.")
     } else if m.contains("permission denied (publickey)") {
         Some("The server rejected your SSH key. Add your public key to your account on the server, or use an HTTPS remote with a connected account.")
