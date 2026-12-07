@@ -23,6 +23,38 @@ pub enum Tab {
     Start,
 }
 
+/// A tab being dragged to a new position in the titlebar.
+#[derive(Clone)]
+struct DraggedTab {
+    ix: usize,
+    title: String,
+    width: Pixels,
+}
+
+impl Render for DraggedTab {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let t = theme();
+        div()
+            .h(px(30.))
+            .w(self.width)
+            .pl(px(12.))
+            .pr(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded_t(theme::RADIUS)
+            .bg(t.surface_container)
+            .text_color(t.on_surface)
+            .font_family(t.font_sans.clone())
+            .text_size(theme::text())
+            .font_weight(FontWeight::SEMIBOLD)
+            .shadow_lg()
+            .opacity(0.9)
+            .child(icon(Icon::Folder, px(13.), t.on_surface))
+            .child(div().flex_1().truncate().child(self.title.clone()))
+    }
+}
+
 pub struct Workspace {
     pub(super) tabs: Vec<Tab>,
     pub(super) active: usize,
@@ -140,6 +172,29 @@ impl Workspace {
     fn new_tab(&mut self, cx: &mut Context<Self>) {
         self.tabs.push(Tab::Start);
         self.active = self.tabs.len() - 1;
+        cx.notify();
+    }
+
+    /// Move tab `from` to position `to`; the active tab stays active.
+    fn move_tab(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let len = self.tabs.len();
+        if from >= len || from == to {
+            return;
+        }
+        let to = to.min(len - 1);
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        let a = self.active;
+        self.active = if a == from {
+            to
+        } else if from < a && a <= to {
+            a - 1
+        } else if to <= a && a < from {
+            a + 1
+        } else {
+            a
+        };
+        self.persist(cx);
         cx.notify();
     }
 
@@ -289,6 +344,25 @@ impl Workspace {
                     .cursor_pointer()
                     .when(active, |s| s.bg(t.surface_container))
                     .when(!active, |s| s.hover(|s| s.bg(t.hover)))
+                    .border_x_2()
+                    .border_color(transparent_black())
+                    // drag a tab onto another one to move it there; the bar
+                    // on the side shows where it lands
+                    .on_drag(DraggedTab { ix, title: title.clone(), width: px(0.) }, |d, _, window, cx| {
+                        let mut d = d.clone();
+                        d.width = px(180.).min(window.viewport_size().width);
+                        cx.new(|_| d)
+                    })
+                    .drag_over::<DraggedTab>(move |style, d, _, _| {
+                        if d.ix == ix {
+                            style
+                        } else if d.ix > ix {
+                            style.border_l_2().border_color(t.primary)
+                        } else {
+                            style.border_r_2().border_color(t.primary)
+                        }
+                    })
+                    .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| this.move_tab(d.ix, ix, cx)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.active = ix;
                         // keyboard shortcuts follow the visible tab
@@ -320,6 +394,11 @@ impl Workspace {
             .flex_1()
             .h_full()
             .window_control_area(WindowControlArea::Drag)
+            // a tab dropped on the free titlebar goes to the end
+            .on_drop(cx.listener(|this, d: &DraggedTab, _, cx| {
+                let last = this.tabs.len().saturating_sub(1);
+                this.move_tab(d.ix, last, cx)
+            }))
             .on_mouse_down(MouseButton::Left, |ev, window, _| {
                 if ev.click_count == 2 {
                     if cfg!(target_os = "macos") {

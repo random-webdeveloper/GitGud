@@ -98,6 +98,9 @@ longer builds with current `libc` versions.
 | Open first changed file | Enter | ↩ |
 | Close menu / dialog / file view | Esc | Esc |
 
+Repository tabs can be reordered by dragging them in the titlebar; a tab
+dropped on the free titlebar moves to the end. The order is remembered.
+
 
 ## Project layout
 
