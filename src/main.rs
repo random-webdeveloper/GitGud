@@ -108,6 +108,8 @@ fn main() {
             |window, cx| cx.new(|cx| ui::workspace::Workspace::new(window, cx)),
         )
         .expect("could not open window");
+        #[cfg(target_os = "macos")]
+        ui::mac_titlebar::install();
         cx.activate(true);
     });
 }

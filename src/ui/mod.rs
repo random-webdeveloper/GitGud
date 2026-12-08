@@ -5,6 +5,8 @@ mod desktop;
 mod overlay;
 pub mod components;
 mod file_view;
+#[cfg(target_os = "macos")]
+pub mod mac_titlebar;
 mod graph_view;
 mod panel;
 mod rebase_dialog;

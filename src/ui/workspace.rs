@@ -406,8 +406,8 @@ impl Workspace {
                     } else {
                         window.zoom_window();
                     }
-                } else if !cfg!(target_os = "windows") {
-                    window.start_window_move();
+                } else {
+                    start_window_move(window);
                 }
             })
             .on_mouse_down(MouseButton::Right, |ev, window, _| window.show_window_menu(ev.position));
@@ -427,6 +427,12 @@ impl Workspace {
                     .items_center()
                     .gap(px(8.))
                     .pr(px(10.))
+                    // the logo is part of the free titlebar: drag the window from here too
+                    .on_mouse_down(MouseButton::Left, |ev, window, _| {
+                        if ev.click_count == 1 {
+                            start_window_move(window);
+                        }
+                    })
                     .child(gpui::img("logo/gitgud.svg").size(px(26.)).flex_none()),
             )
             .children(tabs)
@@ -753,3 +759,14 @@ fn resize_edge(pos: Point<Pixels>, inset: Pixels, size: Size<Pixels>) -> Option<
 }
 
 use gpui::App;
+
+/// Move the window with the mouse-down being handled (Windows does it via
+/// the hit-test area instead).
+fn start_window_move(window: &mut Window) {
+    #[cfg(target_os = "macos")]
+    super::mac_titlebar::start_window_drag(window);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    window.start_window_move();
+    #[cfg(target_os = "windows")]
+    let _ = window;
+}

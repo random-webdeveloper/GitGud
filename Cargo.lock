@@ -2242,6 +2242,8 @@ dependencies = [
  "imagesize 0.15.0",
  "keyring",
  "notify",
+ "objc",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "sha2 0.10.9",
