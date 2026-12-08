@@ -4,6 +4,10 @@
 //! so dragging a tab dragged the whole window instead. gpui's view now says
 //! no, and only the free titlebar area starts a window drag, itself.
 
+// objc 0.2's msg_send!/sel! check cfg(feature = "cargo-clippy"), which
+// newer rustc reports as unexpected_cfgs in this crate
+#![allow(unexpected_cfgs)]
+
 use objc::runtime::{BOOL, Class, NO, Object, Sel, class_addMethod};
 use objc::{class, msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -28,7 +32,7 @@ pub fn install() {
 
 /// Start moving the window with the mouse-down being handled right now.
 pub fn start_window_drag(window: &gpui::Window) {
-    let Ok(handle) = window.window_handle() else { return };
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
     let RawWindowHandle::AppKit(h) = handle.as_raw() else { return };
     unsafe {
         let view = h.ns_view.as_ptr() as *mut Object;
