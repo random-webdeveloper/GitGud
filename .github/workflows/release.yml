@@ -102,6 +102,14 @@ jobs:
           choco install nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
+      # actool from Xcode 26+ compiles the Icon Composer icon (no plate on macOS 26)
+      - name: Select newest Xcode
+        if: runner.os == 'macOS'
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+
       - name: Build and package (Linux / macOS)
         if: runner.os != 'Windows'
         run: |

@@ -67,6 +67,29 @@ if [ "$OS" = "darwin" ]; then
         done
         iconutil -c icns "$ICONSET" -o "$APPDIR/Resources/gitgud.icns"
     fi
+    # macOS 26+ puts every app that only ships an .icns on a light plate.
+    # The Icon Composer icon (assets/logo/GitGud.icon) compiled into
+    # Assets.car avoids that; needs Xcode 26+ (actool), older systems keep
+    # using gitgud.icns via CFBundleIconFile.
+    ICON_NAME_KEY=""
+    if xcrun --find actool >/dev/null 2>&1; then
+        CAR=$(mktemp -d)
+        # absolute path: actool hands the icon to a helper in another folder
+        if xcrun actool "$PWD/assets/logo/GitGud.icon" --compile "$CAR" \
+                --platform macosx --minimum-deployment-target 11.0 \
+                --app-icon GitGud --output-partial-info-plist "$CAR/partial.plist" \
+                --output-format human-readable-text >&2 \
+           && [ -f "$CAR/Assets.car" ] \
+           && [ "$(plutil -extract CFBundleIconName raw "$CAR/partial.plist" 2>/dev/null)" = "GitGud" ]; then
+            cp "$CAR/Assets.car" "$APPDIR/Resources/Assets.car"
+            ICON_NAME_KEY="<key>CFBundleIconName</key><string>GitGud</string>"
+            echo "  icon: Assets.car (Icon Composer) + gitgud.icns"
+        else
+            echo "  warning: actool could not compile GitGud.icon (Xcode 26+ selected?), macOS 26 will show the icon on a plate" >&2
+        fi
+    else
+        echo "  warning: no actool (install Xcode 26+), macOS 26 will show the icon on a plate" >&2
+    fi
     cat > "$APPDIR/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -77,6 +100,7 @@ if [ "$OS" = "darwin" ]; then
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleExecutable</key><string>gitgud</string>
   <key>CFBundleIconFile</key><string>gitgud</string>
+  $ICON_NAME_KEY
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

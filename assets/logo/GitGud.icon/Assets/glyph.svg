@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- GitGud glyph without its tile: the black background is the icon's fill
+       in icon.json, macOS draws the squircle around it. The 480 px tile of
+       gitgud.svg (x/y 16…496) is stretched over the full 1024 px canvas. -->
+  <g transform="scale(2.133333) translate(-16 -16)">
+    <g fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M176.0 259.0 Q176.0 331.0 258.0 331.0"/>
+      <path d="M230.2 124.9 A78 78 0 1 0 254.0 181.0 L180.0 181.0"/>
+      <path d="M390.2 274.9 A78 78 0 1 0 414.0 331.0 L340.0 331.0"/>
+    </g>
+    <g fill="#ffffff" stroke="#000000" stroke-width="10">
+      <circle cx="230.2" cy="124.9" r="20"/>
+      <circle cx="180.0" cy="181.0" r="20"/>
+      <circle cx="176.0" cy="259.0" r="20"/>
+      <circle cx="390.2" cy="274.9" r="20"/>
+      <circle cx="340.0" cy="331.0" r="20"/>
+      <circle cx="258.0" cy="331.0" r="20"/>
+    </g>
+  </g>
+</svg>
