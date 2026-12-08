@@ -87,6 +87,11 @@ pub struct RepoView {
     pub(super) show_all: bool,
     pub(super) remote_mode: bool,
     pub(super) open: Sections,
+    /// widths of the commit list columns (user resizable)
+    pub(super) cols: super::graph_view::Columns,
+    pub(super) cols_dirty: bool,
+    /// sidebar branch groups ("feature" for feature/x) that are collapsed
+    pub(super) collapsed_groups: std::collections::HashSet<String>,
     pub(super) selection: Selection,
     pub(super) detail: Option<CommitDetail>,
     pub(super) summary: Entity<TextInput>,
@@ -181,6 +186,9 @@ impl RepoView {
             show_all: true,
             remote_mode: false,
             open: Sections::load(),
+            cols: super::graph_view::Columns::load(),
+            cols_dirty: false,
+            collapsed_groups: Default::default(),
             selection: Selection::None,
             detail: None,
             summary,

@@ -15,6 +15,64 @@ use crate::theme::{self, theme};
 
 const REFS_W: f32 = 160.;
 const MAX_GRAPH_W: f32 = 360.;
+/// smallest widths a column can be dragged to
+const MIN_REFS_W: f32 = 60.;
+const MIN_GRAPH_W: f32 = 40.;
+const MIN_MSG_W: f32 = 120.;
+
+/// Widths of the branch and graph columns; the message takes the rest.
+/// Remembered across restarts in `<config>/gitgud/columns.json`.
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Columns {
+    pub refs: f32,
+    /// None = fit the lanes of the repository
+    pub graph: Option<f32>,
+}
+
+impl Default for Columns {
+    fn default() -> Self {
+        Self { refs: REFS_W, graph: None }
+    }
+}
+
+impl Columns {
+    fn file() -> Option<std::path::PathBuf> {
+        dirs::config_dir().map(|d| d.join("gitgud").join("columns.json"))
+    }
+
+    pub fn load() -> Self {
+        Self::file()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let Some(f) = Self::file() else { return };
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(f, json);
+        }
+    }
+}
+
+/// Which column's right edge is being dragged in the header.
+#[derive(Clone, Copy, PartialEq)]
+enum ColEdge {
+    Refs,
+    Graph,
+}
+
+struct DraggedColumn(ColEdge);
+
+impl Render for DraggedColumn {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
 
 fn lane_x(i: u16) -> f32 {
     14. + i as f32 * theme::LANE_W_GRAPH
@@ -81,14 +139,41 @@ fn paint_row(bounds: Bounds<Pixels>, row: &GraphRow, wip: bool, window: &mut Win
 }
 
 impl RepoView {
-    fn graph_width(data: &RepoData) -> f32 {
+    fn auto_graph_width(data: &RepoData) -> f32 {
         (28. + (data.max_lanes.saturating_sub(1)) as f32 * theme::LANE_W_GRAPH).clamp(64., MAX_GRAPH_W)
+    }
+
+    fn graph_width(&self, data: &RepoData) -> f32 {
+        self.cols.graph.unwrap_or_else(|| Self::auto_graph_width(data))
+    }
+
+    /// Header drag: move the right edge of `edge` to `x` (relative to the
+    /// header), keeping every column at its minimum width.
+    fn resize_column(&mut self, edge: ColEdge, x: f32, total: f32, cx: &mut Context<Self>) {
+        let Some(data) = self.data.clone() else { return };
+        let gw = self.graph_width(&data);
+        let before = self.cols;
+        match edge {
+            ColEdge::Refs => {
+                let max = (total - gw - MIN_MSG_W).max(MIN_REFS_W);
+                self.cols.refs = x.clamp(MIN_REFS_W, max).round();
+            }
+            ColEdge::Graph => {
+                let max = (total - self.cols.refs - MIN_MSG_W).max(MIN_GRAPH_W);
+                self.cols.graph = Some((x - self.cols.refs).clamp(MIN_GRAPH_W, max).round());
+            }
+        }
+        if self.cols != before {
+            self.cols_dirty = true;
+            cx.notify();
+        }
     }
 
     fn render_rows(&mut self, range: Range<usize>, _window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let t = theme();
         let Some(data) = self.data.clone() else { return vec![] };
-        let gw = Self::graph_width(&data);
+        let gw = self.graph_width(&data);
+        let refs_w = self.cols.refs;
         let searching = !self.search.read(cx).text().trim().is_empty();
         let mut out = Vec::with_capacity(range.len());
 
@@ -107,7 +192,7 @@ impl RepoView {
 
             // refs column
             let mut refs_cell = div()
-                .w(px(REFS_W))
+                .w(px(refs_w))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -117,7 +202,15 @@ impl RepoView {
                 .overflow_hidden();
             if let Some(labels) = commit.and_then(|c| data.refs.get(&c.oid)) {
                 if let Some(l) = labels.first() {
-                    let mut pill = div().id(("pill", ix)).rounded(px(9.)).border_1().border_color(gpui::transparent_black()).child(ref_pill(l, color));
+                    // room left for the pill: cell padding, gap and the "+n" badge
+                    let pill_max = (refs_w - 18. - if labels.len() > 1 { 32. } else { 0. }).max(24.);
+                    let mut pill = div()
+                        .id(("pill", ix))
+                        .min_w_0()
+                        .rounded(px(9.))
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .child(ref_pill(l, color, pill_max));
                     if l.local {
                         pill = super::branch_dnd::draggable(pill, l.name.clone(), false);
                         pill = self.droppable(pill, l.name.clone(), cx);
@@ -133,6 +226,27 @@ impl RepoView {
                     } else {
                         None
                     };
+                    // double-click switches to the branch
+                    let checkout: Option<(String, Option<String>)> = if l.tag {
+                        None
+                    } else if l.local {
+                        Some((l.name.clone(), None))
+                    } else {
+                        l.remote_ref.as_deref().and_then(|r| r.split_once('/')).map(|(r, b)| (b.to_string(), Some(r.to_string())))
+                    };
+                    if let Some((branch, remote)) = checkout {
+                        let already = l.head;
+                        pill = pill.on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                            if ev.click_count() != 2 || already {
+                                return;
+                            }
+                            let b = branch.clone();
+                            match remote.clone() {
+                                None => this.run_op("Checkout", move |p| git::ops::checkout(p, &b), cx),
+                                Some(r) => this.run_op("Checkout", move |p| git::ops::checkout_remote(p, &r, &b), cx),
+                            }
+                        }));
+                    }
                     if let Some(menu) = menu {
                         pill = pill.on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
@@ -279,7 +393,7 @@ impl RepoView {
                     }))
                     .child(refs_cell)
                     .child(graph_cell)
-                    .child(div().flex_1().min_w_0().pl(px(8.)).pr(px(12.)).overflow_hidden().child(msg))
+                    .child(div().flex_1().min_w(px(MIN_MSG_W)).pl(px(8.)).pr(px(12.)).overflow_hidden().child(msg))
                     .into_any_element(),
             );
         }
@@ -291,7 +405,13 @@ impl RepoView {
         let data: Option<Arc<RepoData>> = self.data.clone();
         let rows = data.as_ref().map(|d| d.graph.len()).unwrap_or(0);
         let count = data.as_ref().map(|d| d.commits.len()).unwrap_or(0);
-        let gw = data.as_ref().map(|d| Self::graph_width(d)).unwrap_or(64.);
+        let gw = data.as_ref().map(|d| self.graph_width(d)).unwrap_or(64.);
+        let refs_w = self.cols.refs;
+        // persist the widths once a column drag has ended
+        if self.cols_dirty && !cx.has_active_drag() {
+            self.cols_dirty = false;
+            self.cols.save();
+        }
         let show_all = self.show_all;
         let last_fetch = data
             .as_ref()
@@ -308,11 +428,37 @@ impl RepoView {
             .unwrap_or_else(|| "Never fetched".into());
 
         let header_cell = |w: Option<f32>, label: &'static str| {
-            let d = div().child(label);
+            let d = div().relative().h_full().flex().items_center().child(div().truncate().child(label));
             match w {
                 Some(w) => d.w(px(w)).flex_none(),
-                None => d.flex_1(),
+                None => d.flex_1().min_w(px(MIN_MSG_W)),
             }
+        };
+        // grip on the right edge of a header cell; double-click fits the graph again
+        let grip = |id: &'static str, edge: ColEdge, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(7.))
+                .flex()
+                .justify_end()
+                .cursor_col_resize()
+                .group("grip")
+                .child(div().w(px(1.)).h_full().bg(t.outline_variant.opacity(0.5)).group_hover("grip", |s| s.bg(t.primary)))
+                .on_drag(DraggedColumn(edge), move |_, _, _, cx| cx.new(|_| DraggedColumn(edge)))
+                .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                    if ev.click_count() == 2 {
+                        match edge {
+                            ColEdge::Refs => this.cols.refs = REFS_W,
+                            ColEdge::Graph => this.cols.graph = None,
+                        }
+                        this.cols.save();
+                        cx.notify();
+                    }
+                }))
         };
 
         div()
@@ -369,8 +515,13 @@ impl RepoView {
                     .text_color(t.outline)
                     .border_b_1()
                     .border_color(t.outline_variant.opacity(0.5))
-                    .child(header_cell(Some(REFS_W), "BRANCH / TAG").pl(px(12.)))
-                    .child(header_cell(Some(gw), "GRAPH").pl(px(8.)))
+                    .on_drag_move(cx.listener(|this, ev: &gpui::DragMoveEvent<DraggedColumn>, _, cx| {
+                        let edge = ev.drag(cx).0;
+                        let x = f32::from(ev.event.position.x - ev.bounds.origin.x);
+                        this.resize_column(edge, x, f32::from(ev.bounds.size.width), cx);
+                    }))
+                    .child(header_cell(Some(refs_w), "BRANCH / TAG").pl(px(12.)).child(grip("grip-refs", ColEdge::Refs, cx)))
+                    .child(header_cell(Some(gw), "GRAPH").pl(px(8.)).child(grip("grip-graph", ColEdge::Graph, cx)))
                     .child(header_cell(None, "COMMIT MESSAGE").pl(px(8.))),
             )
             .child(
@@ -393,24 +544,30 @@ fn stat(ic: Icon, n: usize, color: Hsla) -> impl IntoElement {
         .child(n.to_string())
 }
 
-fn ref_pill(l: &git::RefLabel, color: Hsla) -> impl IntoElement {
+fn ref_pill(l: &git::RefLabel, color: Hsla, max_w: f32) -> impl IntoElement {
+    // the checked-out branch is filled in the lane colour so it stands out
+    let (bg, border, fg) = if l.head {
+        (color, color, theme().surface)
+    } else {
+        (color.opacity(0.16), color.opacity(0.45), color)
+    };
     div()
-        .max_w(px(122.))
+        .max_w(px(max_w))
         .h(px(18.))
         .px(px(7.))
         .flex()
         .items_center()
         .gap(px(4.))
         .rounded(px(9.))
-        .bg(color.opacity(0.16))
+        .bg(bg)
         .border_1()
-        .border_color(color.opacity(0.45))
-        .text_color(color)
+        .border_color(border)
+        .text_color(fg)
         .text_size(theme::text_sm())
-        .font_weight(FontWeight::SEMIBOLD)
-        .when(l.head, |s| s.child(icon(Icon::Check, px(11.), color)))
+        .font_weight(if l.head { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+        .when(l.head, |s| s.child(icon(Icon::Check, px(11.), fg)))
         .child(div().min_w_0().truncate().child(l.name.clone()))
-        .when(l.local, |s| s.child(icon(Icon::Computer, px(11.), color)))
-        .when(l.remote, |s| s.child(icon(Icon::Cloud, px(11.), color)))
-        .when(l.tag, |s| s.child(icon(Icon::Tag, px(11.), color)))
+        .when(l.local, |s| s.child(icon(Icon::Computer, px(11.), fg)))
+        .when(l.remote, |s| s.child(icon(Icon::Cloud, px(11.), fg)))
+        .when(l.tag, |s| s.child(icon(Icon::Tag, px(11.), fg)))
 }

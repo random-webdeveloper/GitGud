@@ -2,6 +2,7 @@
 //! and stashes docked at the bottom.
 
 use gpui::{AnyElement, Context, FontWeight, ElementId, div, prelude::*, px};
+use std::collections::HashSet;
 
 use super::components::{icon, segment, segmented};
 use super::context_menu::MenuTarget;
@@ -59,6 +60,35 @@ impl RepoView {
             .text_color(t.on_surface_variant)
             .cursor_pointer()
             .hover(|s| s.bg(t.hover))
+    }
+
+    /// Collapsible group of branches sharing a "prefix/".
+    #[allow(clippy::too_many_arguments)]
+    fn folder_row(&self, key: String, name: String, indent: f32, count: usize, open: bool, has_head: bool, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme();
+        let fg = if has_head && !open { t.primary } else { t.on_surface_variant };
+        Self::item(ElementId::Name(key.clone().into()), indent - 14.)
+            .gap(px(2.))
+            .text_color(fg)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.collapsed_groups.remove(&key) {
+                    this.collapsed_groups.insert(key.clone());
+                }
+                cx.notify();
+            }))
+            .child(icon(if open { Icon::ChevronDown } else { Icon::ChevronRight }, px(12.), t.outline))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(icon(Icon::Folder, px(13.), fg))
+                    .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(name)),
+            )
+            .child(div().text_size(theme::text_xs()).text_color(t.outline).child(count.to_string()))
+            .into_any_element()
     }
 
     pub(super) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -159,11 +189,21 @@ impl RepoView {
         );
         if self.open.branches {
             if !self.remote_mode {
-                for (ix, b) in data.locals.iter().enumerate().filter(|(_, b)| matches(&b.name)) {
+                let names = data.locals.iter().enumerate().filter(|(_, b)| matches(&b.name)).map(|(ix, b)| (ix, b.name.as_str()));
+                let head = data.locals.iter().position(|b| b.is_head);
+                for entry in branch_tree(names, "local:", head, &self.collapsed_groups, !filter.is_empty()) {
+                    let (ix, leaf, depth) = match entry {
+                        TreeEntry::Folder { key, name, depth, count, open, has_head } => {
+                            rows.push(self.folder_row(key, name, 26. + depth as f32 * BRANCH_INDENT, count, open, has_head, cx));
+                            continue;
+                        }
+                        TreeEntry::Leaf { ix, name, depth } => (ix, name, depth),
+                    };
+                    let b = &data.locals[ix];
                     let name = b.name.clone();
                     let menu_name = b.name.clone();
                     let fg = if b.is_head { t.primary } else { t.on_surface_variant };
-                    let drag_row = super::branch_dnd::draggable(Self::item(("local", ix), 26.), b.name.clone(), false);
+                    let drag_row = super::branch_dnd::draggable(Self::item(("local", ix), 26. + depth as f32 * BRANCH_INDENT), b.name.clone(), false);
                     let row = self.droppable(drag_row, b.name.clone(), cx);
                     rows.push(
                         row
@@ -185,7 +225,7 @@ impl RepoView {
                                     .min_w_0()
                                     .truncate()
                                     .when(b.is_head, |s| s.font_weight(FontWeight::BOLD))
-                                    .child(b.name.clone()),
+                                    .child(leaf),
                             )
                             .when(b.ahead > 0, |s| {
                                 s.child(div().text_size(theme::text_xs()).font_weight(FontWeight::SEMIBOLD).text_color(t.primary).child(format!("↑{}", b.ahead)))
@@ -228,12 +268,22 @@ impl RepoView {
                             )
                             .into_any_element(),
                     );
-                    for (bi, b) in r.branches.iter().enumerate().filter(|(_, b)| matches(b)) {
+                    let names = r.branches.iter().enumerate().filter(|(_, b)| matches(b)).map(|(bi, b)| (bi, b.as_str()));
+                    let prefix = format!("remote:{}:", r.name);
+                    for entry in branch_tree(names, &prefix, None, &self.collapsed_groups, !filter.is_empty()) {
+                        let (bi, leaf, depth) = match entry {
+                            TreeEntry::Folder { key, name, depth, count, open, has_head } => {
+                                rows.push(self.folder_row(key, name, 46. + depth as f32 * BRANCH_INDENT, count, open, has_head, cx));
+                                continue;
+                            }
+                            TreeEntry::Leaf { ix, name, depth } => (ix, name, depth),
+                        };
+                        let b = &r.branches[bi];
                         let (remote, branch) = (r.name.clone(), b.clone());
                         let (menu_remote, menu_branch) = (r.name.clone(), b.clone());
                         let full = format!("{}/{}", r.name, b);
                         rows.push(
-                            super::branch_dnd::draggable(Self::item(ElementId::NamedInteger(format!("remote-{ri}").into(), bi as u64), 46.), full, true)
+                            super::branch_dnd::draggable(Self::item(ElementId::NamedInteger(format!("remote-{ri}").into(), bi as u64), 46. + depth as f32 * BRANCH_INDENT), full, true)
                                 .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                                     if ev.click_count() == 2 {
                                         let (r, b) = (remote.clone(), branch.clone());
@@ -245,7 +295,7 @@ impl RepoView {
                                     this.open_menu(target, ev.position, gpui::Corner::TopLeft, cx);
                                 }))
                                 .child(icon(Icon::Cloud, px(12.), t.on_surface_variant))
-                                .child(div().flex_1().min_w_0().truncate().child(b.clone()))
+                                .child(div().flex_1().min_w_0().truncate().child(leaf))
                                 .into_any_element(),
                         );
                     }
@@ -423,4 +473,98 @@ pub fn stash_label(message: &str) -> String {
         }
     }
     message.to_string()
+}
+
+/// Extra indent per branch group level.
+const BRANCH_INDENT: f32 = 14.;
+
+enum TreeEntry {
+    Folder { key: String, name: String, depth: usize, count: usize, open: bool, has_head: bool },
+    Leaf { ix: usize, name: String, depth: usize },
+}
+
+#[derive(Default)]
+struct TreeNode {
+    /// children in order of first appearance
+    items: Vec<TreeItem>,
+}
+
+enum TreeItem {
+    Leaf(usize, String),
+    Folder(String, TreeNode),
+}
+
+impl TreeNode {
+    fn insert(&mut self, ix: usize, path: &[&str]) {
+        match path {
+            [] => {}
+            [leaf] => self.items.push(TreeItem::Leaf(ix, leaf.to_string())),
+            [dir, rest @ ..] => {
+                let pos = self.items.iter().position(|i| matches!(i, TreeItem::Folder(n, _) if n == dir));
+                let pos = pos.unwrap_or_else(|| {
+                    self.items.push(TreeItem::Folder(dir.to_string(), TreeNode::default()));
+                    self.items.len() - 1
+                });
+                if let TreeItem::Folder(_, node) = &mut self.items[pos] {
+                    node.insert(ix, rest);
+                }
+            }
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.items.iter().map(|i| match i {
+            TreeItem::Leaf(..) => 1,
+            TreeItem::Folder(_, n) => n.count(),
+        }).sum()
+    }
+
+    fn contains(&self, ix: usize) -> bool {
+        self.items.iter().any(|i| match i {
+            TreeItem::Leaf(j, _) => *j == ix,
+            TreeItem::Folder(_, n) => n.contains(ix),
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn flatten(&self, path: &str, depth: usize, head: Option<usize>, collapsed: &HashSet<String>, force_open: bool, out: &mut Vec<TreeEntry>) {
+        for item in &self.items {
+            match item {
+                TreeItem::Leaf(ix, name) => out.push(TreeEntry::Leaf { ix: *ix, name: name.clone(), depth }),
+                TreeItem::Folder(name, node) => {
+                    let key = format!("{path}{name}/");
+                    let open = force_open || !collapsed.contains(&key);
+                    let has_head = head.is_some_and(|h| node.contains(h));
+                    out.push(TreeEntry::Folder { key: key.clone(), name: name.clone(), depth, count: node.count(), open, has_head });
+                    if open {
+                        node.flatten(&key, depth + 1, head, collapsed, force_open, out);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Group branch names at their "/" into collapsible folders ("feature/a",
+/// "feature/b" → feature ▸ a, b). `key_prefix` keeps the collapsed state of
+/// local and each remote's groups apart; `force_open` ignores it (filtering).
+fn branch_tree<'a>(
+    names: impl Iterator<Item = (usize, &'a str)>,
+    key_prefix: &str,
+    head: Option<usize>,
+    collapsed: &HashSet<String>,
+    force_open: bool,
+) -> Vec<TreeEntry> {
+    let mut root = TreeNode::default();
+    for (ix, name) in names {
+        let parts: Vec<&str> = name.split('/').filter(|p| !p.is_empty()).collect();
+        if parts.is_empty() {
+            root.insert(ix, &[name]);
+        } else {
+            root.insert(ix, &parts);
+        }
+    }
+    let mut out = Vec::new();
+    root.flatten(key_prefix, 0, head, collapsed, force_open, &mut out);
+    out
 }
