@@ -6,6 +6,7 @@ mod highlight;
 mod state;
 mod theme;
 mod ui;
+mod updater;
 
 use gpui::{
     App, Application, Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance,
@@ -84,6 +85,7 @@ fn main() {
         theme::set_light(saved.light);
         theme::set_text_size(saved.text_size);
         avatars::set_gravatar(saved.gravatar);
+        ui::updater_ui::init(cx);
 
         ui::text_input::bind_keys(cx);
         ui::shortcuts::bind_keys(cx);

@@ -165,6 +165,8 @@ impl RepoView {
         }));
         // re-render when accounts / profile pictures change
         subs.push(cx.observe_global::<super::accounts_ui::AccountsGlobal>(|_, cx| cx.notify()));
+        // update notice / download progress in the status bar
+        subs.push(cx.observe_global::<super::updater_ui::Updater>(|_, cx| cx.notify()));
         subs.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.reload(cx);
@@ -1073,6 +1075,7 @@ impl RepoView {
             .when_some(subs.filter(|(n, _)| *n > 0), |s, (n, dirty)| {
                 s.child(div().text_color(t.outline).child(format!("{n} submodules · {dirty} modified")))
             })
+            .children(super::updater_ui::chip(cx))
             .child(div().text_color(t.outline).child(concat!("GitGud ", env!("CARGO_PKG_VERSION"))))
     }
 }

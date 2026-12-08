@@ -85,6 +85,8 @@ impl Workspace {
 
         let repo_filter = cx.new(|cx| TextInput::new(cx, "Filter"));
         cx.subscribe(&repo_filter, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+        // the start page shows the update notice too
+        cx.observe_global::<super::updater_ui::Updater>(|_, cx| cx.notify()).detach();
         let accounts = super::accounts_ui::init_accounts(cx);
         let mut ws = Self {
             settings: None,
@@ -496,6 +498,7 @@ impl Workspace {
             .justify_center()
             .bg(t.surface)
             .child(div().absolute().top(px(8.)).right(px(12.)).child(profile))
+            .children(super::updater_ui::chip(cx).map(|c| div().absolute().bottom(px(10.)).right(px(12.)).text_size(theme::text_sm()).child(c)))
             .child(
                 div()
                     .w(px(560.))

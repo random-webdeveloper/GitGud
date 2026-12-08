@@ -15,4 +15,5 @@ pub mod repo_view;
 pub mod shortcuts;
 mod sidebar;
 pub mod text_input;
+pub mod updater_ui;
 pub mod workspace;
