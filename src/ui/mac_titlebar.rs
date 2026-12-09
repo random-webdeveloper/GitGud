@@ -1,46 +1,44 @@
 //! macOS: our titlebar (tabs, buttons) is drawn under a transparent native
-//! titlebar. AppKit moves the window when a drag starts on a view that
-//! says it can move the window, which a transparent view does by default —
-//! so dragging a tab dragged the whole window instead. gpui's view now says
-//! no, and only the free titlebar area starts a window drag, itself.
+//! titlebar. A drag that starts there is handled by the window server
+//! before the app sees the click, so dragging a tab moved the whole window.
+//! The window is therefore created immovable and only becomes movable while
+//! the pointer is over the free titlebar area (decided on hover, since the
+//! mouse-down is too late); that area also starts the drag itself in case
+//! the click lands below the native titlebar strip.
 
 // objc 0.2's msg_send!/sel! check cfg(feature = "cargo-clippy"), which
 // newer rustc reports as unexpected_cfgs in this crate
 #![allow(unexpected_cfgs)]
 
-use objc::runtime::{BOOL, Class, NO, Object, Sel, class_addMethod};
+use objc::runtime::{NO, Object, YES};
 use objc::{class, msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-extern "C" fn cannot_move_window(_: &Object, _: Sel) -> BOOL {
-    NO
+fn ns_window(window: &gpui::Window) -> Option<*mut Object> {
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    let RawWindowHandle::AppKit(h) = handle.as_raw() else { return None };
+    let view = h.ns_view.as_ptr() as *mut Object;
+    let ns_window: *mut Object = unsafe { msg_send![view, window] };
+    (!ns_window.is_null()).then_some(ns_window)
 }
 
-/// Call once a window exists (gpui registers its view class lazily).
-pub fn install() {
-    #[cfg(target_arch = "aarch64")]
-    const TYPES: &std::ffi::CStr = c"B@:";
-    #[cfg(not(target_arch = "aarch64"))]
-    const TYPES: &std::ffi::CStr = c"c@:";
-    let Some(cls) = Class::get("GPUIView") else { return };
+/// Whether a drag in the native titlebar strip moves the window.
+pub fn set_movable(window: &gpui::Window, movable: bool) {
+    let Some(w) = ns_window(window) else { return };
     unsafe {
-        let imp: extern "C" fn(&Object, Sel) -> BOOL = cannot_move_window;
-        // fails harmlessly if the method is already there
-        class_addMethod(cls as *const Class as *mut Class, sel!(mouseDownCanMoveWindow), std::mem::transmute(imp), TYPES.as_ptr());
+        let _: () = msg_send![w, setMovable: if movable { YES } else { NO }];
     }
 }
 
 /// Start moving the window with the mouse-down being handled right now.
 pub fn start_window_drag(window: &gpui::Window) {
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
-    let RawWindowHandle::AppKit(h) = handle.as_raw() else { return };
+    let Some(w) = ns_window(window) else { return };
     unsafe {
-        let view = h.ns_view.as_ptr() as *mut Object;
-        let ns_window: *mut Object = msg_send![view, window];
+        let _: () = msg_send![w, setMovable: YES];
         let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
         let event: *mut Object = msg_send![app, currentEvent];
-        if !ns_window.is_null() && !event.is_null() {
-            let _: () = msg_send![ns_window, performWindowDragWithEvent: event];
+        if !event.is_null() {
+            let _: () = msg_send![w, performWindowDragWithEvent: event];
         }
     }
 }

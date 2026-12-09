@@ -104,14 +104,15 @@ fn main() {
                 window_decorations: Some(WindowDecorations::Client),
                 window_background: WindowBackgroundAppearance::Transparent,
                 window_min_size: Some(size(px(960.), px(600.))),
+                // macOS: movable only while hovering the free titlebar area,
+                // so tabs can be dragged (see ui/mac_titlebar.rs)
+                is_movable: !cfg!(target_os = "macos"),
                 app_id: Some("dev.gitgud.GitGud".into()),
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| ui::workspace::Workspace::new(window, cx)),
         )
         .expect("could not open window");
-        #[cfg(target_os = "macos")]
-        ui::mac_titlebar::install();
         cx.activate(true);
     });
 }

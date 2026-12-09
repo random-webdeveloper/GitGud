@@ -350,6 +350,12 @@ impl Workspace {
                     .border_color(transparent_black())
                     // drag a tab onto another one to move it there; the bar
                     // on the side shows where it lands
+                    // a drag here sorts the tab, never moves the window
+                    .on_hover(|hovered, window, _| {
+                        if *hovered {
+                            set_window_movable(window, false);
+                        }
+                    })
                     .on_drag(DraggedTab { ix, title: title.clone(), width: px(0.) }, |d, _, window, cx| {
                         let mut d = d.clone();
                         d.width = px(180.).min(window.viewport_size().width);
@@ -396,6 +402,7 @@ impl Workspace {
             .flex_1()
             .h_full()
             .window_control_area(WindowControlArea::Drag)
+            .on_hover(|hovered, window, _| set_window_movable(window, *hovered))
             // a tab dropped on the free titlebar goes to the end
             .on_drop(cx.listener(|this, d: &DraggedTab, _, cx| {
                 let last = this.tabs.len().saturating_sub(1);
@@ -430,6 +437,8 @@ impl Workspace {
                     .gap(px(8.))
                     .pr(px(10.))
                     // the logo is part of the free titlebar: drag the window from here too
+                    .id("titlebar-logo")
+                    .on_hover(|hovered, window, _| set_window_movable(window, *hovered))
                     .on_mouse_down(MouseButton::Left, |ev, window, _| {
                         if ev.click_count == 1 {
                             start_window_move(window);
@@ -772,4 +781,12 @@ fn start_window_move(window: &mut Window) {
     window.start_window_move();
     #[cfg(target_os = "windows")]
     let _ = window;
+}
+
+/// macOS: let a drag in the native titlebar strip move the window or not.
+fn set_window_movable(window: &mut Window, movable: bool) {
+    #[cfg(target_os = "macos")]
+    super::mac_titlebar::set_movable(window, movable);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, movable);
 }
