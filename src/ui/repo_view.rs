@@ -1110,6 +1110,10 @@ impl Render for RepoView {
                     let x = f32::from(ev.event.position.x - ev.bounds.origin.x);
                     this.resize_sidebar(x, f32::from(ev.bounds.size.width), cx);
                 }))
+                .on_drag_move(cx.listener(|this, ev: &gpui::DragMoveEvent<super::panel::DraggedPanel>, _, cx| {
+                    let x = f32::from(ev.event.position.x - ev.bounds.origin.x);
+                    this.resize_panel(x, f32::from(ev.bounds.size.width), cx);
+                }))
                 .child(self.with_sidebar_grip(left, cx))
                 .child(if self.file_view.is_some() { self.render_file_view(cx).into_any_element() } else { self.render_graph(cx).into_any_element() })
                 .child(self.render_panel(cx))

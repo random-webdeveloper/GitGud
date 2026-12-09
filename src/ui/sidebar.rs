@@ -14,7 +14,7 @@ use crate::theme::{self, theme};
 /// Narrowest the left column can be dragged to, and how much room it
 /// always leaves the commit list next to the detail panel.
 const MIN_SIDEBAR_W: f32 = 180.;
-const MIN_CENTRE_W: f32 = 320.;
+pub(super) const MIN_CENTRE_W: f32 = 320.;
 
 /// The left column's right edge being dragged.
 pub(super) struct DraggedSidebar;
@@ -33,7 +33,7 @@ impl RepoView {
     /// Body drag: put the left column's right edge at `x` (relative to the
     /// body, which is `total` wide).
     pub(super) fn resize_sidebar(&mut self, x: f32, total: f32, cx: &mut Context<Self>) {
-        let max = (total - f32::from(theme::DETAIL_W) - MIN_CENTRE_W).max(MIN_SIDEBAR_W);
+        let max = (total - self.cols.panel - MIN_CENTRE_W).max(MIN_SIDEBAR_W);
         let w = x.clamp(MIN_SIDEBAR_W, max).round();
         if w != self.cols.sidebar {
             self.cols.sidebar = w;

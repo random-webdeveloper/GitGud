@@ -11,7 +11,31 @@ use crate::assets::Icon;
 use crate::git::{self, FileEntry, diff::FileSource};
 use crate::theme::{self, theme};
 
+/// Narrowest the detail panel can be dragged to.
+const MIN_PANEL_W: f32 = 280.;
+
+/// The detail panel's left edge being dragged.
+pub(super) struct DraggedPanel;
+
+impl gpui::Render for DraggedPanel {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
 impl RepoView {
+    /// Body drag: put the panel's left edge at `x` (relative to the body,
+    /// which is `total` wide).
+    pub(super) fn resize_panel(&mut self, x: f32, total: f32, cx: &mut Context<Self>) {
+        let max = (total - self.cols.sidebar - super::sidebar::MIN_CENTRE_W).max(MIN_PANEL_W);
+        let w = (total - x).clamp(MIN_PANEL_W, max).round();
+        if w != self.cols.panel {
+            self.cols.panel = w;
+            self.cols_dirty = true;
+            cx.notify();
+        }
+    }
+
     pub(super) fn render_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let content = match self.selection {
@@ -20,7 +44,8 @@ impl RepoView {
             Selection::None => self.render_nothing().into_any_element(),
         };
         div()
-            .w(theme::DETAIL_W)
+            .relative()
+            .w(px(self.cols.panel))
             .flex_none()
             .flex()
             .flex_col()
@@ -29,6 +54,26 @@ impl RepoView {
             .border_l_1()
             .border_color(t.outline_variant.opacity(0.5))
             .child(content)
+            // grip on the left edge; double-click for the default width
+            .child(
+                div()
+                    .id("panel-grip")
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .w(px(5.))
+                    .cursor_col_resize()
+                    .hover(|s| s.bg(t.primary.opacity(0.5)))
+                    .on_drag(DraggedPanel, |_, _, _, cx| cx.new(|_| DraggedPanel))
+                    .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                        if ev.click_count() == 2 {
+                            this.cols.panel = f32::from(theme::DETAIL_W);
+                            this.cols.save();
+                            cx.notify();
+                        }
+                    })),
+            )
     }
 
     fn render_nothing(&self) -> impl IntoElement {

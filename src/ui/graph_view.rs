@@ -30,11 +30,13 @@ pub struct Columns {
     pub graph: Option<f32>,
     /// width of the left column (branches, or a file's history)
     pub sidebar: f32,
+    /// width of the detail panel on the right
+    pub panel: f32,
 }
 
 impl Default for Columns {
     fn default() -> Self {
-        Self { refs: REFS_W, graph: None, sidebar: f32::from(theme::SIDEBAR_W) }
+        Self { refs: REFS_W, graph: None, sidebar: f32::from(theme::SIDEBAR_W), panel: f32::from(theme::DETAIL_W) }
     }
 }
 
