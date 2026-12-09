@@ -39,9 +39,11 @@ impl RepoView {
     pub(super) fn render_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let content = match self.selection {
+            // working copy from the sidebar without changes: nothing to commit
+            Selection::Wip if !self.wip_dirty() && !self.amend => self.render_nothing("Nothing to commit.").into_any_element(),
             Selection::Wip => self.render_wip(cx).into_any_element(),
             Selection::Commit(_) => self.render_commit(cx).into_any_element(),
-            Selection::None => self.render_nothing().into_any_element(),
+            Selection::None => self.render_nothing("Select a commit to see its details.").into_any_element(),
         };
         div()
             .relative()
@@ -76,7 +78,7 @@ impl RepoView {
             )
     }
 
-    fn render_nothing(&self) -> impl IntoElement {
+    fn render_nothing(&self, hint: &'static str) -> impl IntoElement {
         let t = theme();
         div()
             .flex_1()
@@ -88,7 +90,7 @@ impl RepoView {
             .px(px(24.))
             .child(icon(Icon::Check, px(22.), t.added))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Working copy is clean"))
-            .child(div().text_size(theme::text_sm()).text_color(t.outline).child("Select a commit to see its details."))
+            .child(div().text_size(theme::text_sm()).text_color(t.outline).child(hint))
     }
 
     fn active_file(&self, source: FileSource) -> Option<&str> {
