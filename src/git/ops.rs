@@ -124,12 +124,41 @@ pub fn unstage_all(dir: &Path) -> Result<()> {
 
 pub fn discard_all(dir: &Path) -> Result<()> {
     run(dir, &["reset", "--hard", "-q"])?;
-    run(dir, &["clean", "-fd", "-q"]).map(drop)
+    run(dir, &["clean", "-fd", "-q"])?;
+    // reset --hard leaves submodules alone: back to their recorded commits,
+    // without their local changes (uninitialised ones are skipped)
+    run(dir, &["submodule", "update", "--force", "--recursive", "-q"])?;
+    run(dir, &["submodule", "foreach", "-q", "--recursive", "git clean -fd -q"]).map(drop)
+}
+
+/// Whether `path` is a submodule in HEAD.
+fn is_submodule_in_head(dir: &Path, path: &str) -> bool {
+    let p = vec![path.trim_end_matches('/').to_string()];
+    run_paths(dir, &["ls-tree", "HEAD"], &p).is_ok_and(|o| o.starts_with("160000 "))
+}
+
+/// A submodule's "changes" are a different checked-out commit and/or local
+/// edits inside it: put the commit HEAD records back (index and checkout)
+/// and drop what was changed in there. `git restore` silently skips it.
+fn discard_submodule(dir: &Path, path: &str) -> Result<()> {
+    let path = path.trim_end_matches('/');
+    let p = vec![path.to_string()];
+    run_paths(dir, &["reset", "-q", "HEAD"], &p)?;
+    run_paths(dir, &["submodule", "update", "--force", "--recursive", "-q"], &p)?;
+    let sub = dir.join(path);
+    if sub.join(".git").exists() {
+        run(&sub, &["clean", "-fd", "-q"])?;
+        run(&sub, &["submodule", "foreach", "-q", "--recursive", "git clean -fd -q"])?;
+    }
+    Ok(())
 }
 
 /// Throw away all changes (staged and unstaged) in one file. Files that
 /// don't exist in HEAD (new / untracked) are removed.
 pub fn discard_file(dir: &Path, path: &str) -> Result<()> {
+    if is_submodule_in_head(dir, path) {
+        return discard_submodule(dir, path);
+    }
     let p = vec![path.to_string()];
     if run_paths(dir, &["restore", "--staged", "--worktree", "--source=HEAD"], &p).is_ok() {
         return Ok(());
