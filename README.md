@@ -107,6 +107,7 @@ is asked for again after a day).
 | Discard changes of the open file (or selected lines) | Delete | ⌘⇧⌫ |
 | Copy commit SHA | Ctrl+C | ⌘C |
 | Previous / next commit in the graph | ↑ / ↓ | ↑ / ↓ |
+| Previous / next branch (after clicking one in the sidebar) | ↑ / ↓ | ↑ / ↓ |
 | First / last commit | Home / End | Home / End |
 | Open first changed file | Enter | ↩ |
 | Close menu / dialog / file view | Esc | Esc |

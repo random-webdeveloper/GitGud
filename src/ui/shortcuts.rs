@@ -6,6 +6,8 @@
 //! - `RepoView`: the whole tab. Modifier shortcuts work even while typing.
 //! - `RepoList`: the centre column (graph / file view). Single-key
 //!   shortcuts (Space, Delete, Ctrl+C) only fire here, never in a text field.
+//! - `Sidebar`: the branch list after a branch was clicked; Up / Down show
+//!   the previous / next branch in the graph.
 
 use gpui::{App, Context, KeyBinding, ScrollStrategy, Window, actions};
 
@@ -39,6 +41,8 @@ actions!(
         SelectFirst,
         SelectLast,
         OpenSelected,
+        BranchPrev,
+        BranchNext,
     ]
 );
 
@@ -74,6 +78,8 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("home", SelectFirst, LIST),
             KeyBinding::new("end", SelectLast, LIST),
             KeyBinding::new("enter", OpenSelected, LIST),
+            KeyBinding::new("up", BranchPrev, Some("Sidebar")),
+            KeyBinding::new("down", BranchNext, Some("Sidebar")),
         ]);
     } else {
         cx.bind_keys([
@@ -104,6 +110,8 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("home", SelectFirst, LIST),
             KeyBinding::new("end", SelectLast, LIST),
             KeyBinding::new("enter", OpenSelected, LIST),
+            KeyBinding::new("up", BranchPrev, Some("Sidebar")),
+            KeyBinding::new("down", BranchNext, Some("Sidebar")),
         ]);
     }
 }
@@ -274,6 +282,14 @@ impl RepoView {
         let sel = if data.has_wip && row == 0 { Selection::Wip } else { Selection::Commit(data.commits[row - data.has_wip as usize].oid) };
         self.select(sel, cx);
         self.scroll.scroll_to_item(row, strategy);
+    }
+
+    pub(super) fn on_branch_prev(&mut self, _: &BranchPrev, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_branch_cursor(-1, cx);
+    }
+
+    pub(super) fn on_branch_next(&mut self, _: &BranchNext, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_branch_cursor(1, cx);
     }
 
     pub(super) fn on_select_prev(&mut self, _: &SelectPrev, _: &mut Window, cx: &mut Context<Self>) {

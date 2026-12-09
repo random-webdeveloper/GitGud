@@ -25,7 +25,59 @@ impl Render for DraggedSidebar {
     }
 }
 
+/// A branch in the sidebar list.
+#[derive(Clone, PartialEq, Eq)]
+pub enum BranchKey {
+    Local(String),
+    /// remote name, branch name
+    Remote(String, String),
+}
+
+/// A branch as the sidebar shows it, for moving with the arrow keys.
+#[derive(Clone)]
+pub struct BranchStop {
+    key: BranchKey,
+    tip: Option<git2::Oid>,
+    /// child index in the scrolling branch list
+    row: usize,
+}
+
 impl RepoView {
+    /// Show `key`'s tip in the graph and mark it in the sidebar.
+    fn show_branch(&mut self, key: BranchKey, tip: Option<git2::Oid>, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        self.branch_cursor = Some(key);
+        window.focus(&self.sidebar_focus);
+        if let Some(oid) = tip {
+            self.jump_to_commit(oid, cx);
+        }
+        cx.notify();
+    }
+
+    /// Up / Down in the branch list.
+    pub(super) fn move_branch_cursor(&mut self, step: isize, cx: &mut Context<Self>) {
+        if self.branch_order.is_empty() {
+            return;
+        }
+        let pos = self.branch_cursor.as_ref().and_then(|k| self.branch_order.iter().position(|s| &s.key == k));
+        let next = match pos {
+            Some(p) => (p as isize + step).clamp(0, self.branch_order.len() as isize - 1) as usize,
+            None => 0,
+        };
+        let stop = self.branch_order[next].clone();
+        self.sidebar_scroll.scroll_to_item(stop.row);
+        self.branch_cursor = Some(stop.key);
+        if let Some(oid) = stop.tip {
+            self.jump_to_commit(oid, cx);
+        }
+        cx.notify();
+    }
+
+    /// The marked branch, while its tip is what the graph shows selected.
+    fn branch_marked(&self, key: &BranchKey, tip: Option<git2::Oid>) -> bool {
+        self.branch_cursor.as_ref() == Some(key)
+            && tip.is_some_and(|oid| self.selection == super::repo_view::Selection::Commit(oid))
+    }
+
     pub(super) fn sidebar_w(&self) -> gpui::Pixels {
         px(self.cols.sidebar)
     }
@@ -195,6 +247,7 @@ impl RepoView {
         };
 
         let mut rows: Vec<AnyElement> = Vec::new();
+        let mut order: Vec<BranchStop> = Vec::new();
 
         // ---- Worktrees (only when there are linked ones) ---------------------
         if !data.worktrees.is_empty() {
@@ -297,6 +350,9 @@ impl RepoView {
                     let b = &data.locals[ix];
                     let name = b.name.clone();
                     let tip = b.oid;
+                    let key = BranchKey::Local(b.name.clone());
+                    let marked = self.branch_marked(&key, tip);
+                    order.push(BranchStop { key: key.clone(), tip, row: rows.len() });
                     let menu_name = b.name.clone();
                     let fg = if b.is_head { t.primary } else { t.on_surface_variant };
                     let drag_row = super::branch_dnd::draggable(Self::item(("local", ix), 26. + depth as f32 * BRANCH_INDENT), b.name.clone(), false);
@@ -304,14 +360,15 @@ impl RepoView {
                     rows.push(
                         row
                             .when(b.is_head, |s| s.bg(t.selected.opacity(0.6)))
+                            .when(marked, |s| s.bg(if b.is_head { t.selected } else { t.selected.opacity(0.4) }))
                             .text_color(fg)
                             // click: show the branch tip in the graph; double-click: check out
-                            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                                 if ev.click_count() == 2 {
                                     let n = name.clone();
                                     this.run_op("Checkout", move |p| git::ops::checkout(p, &n), cx);
-                                } else if let Some(oid) = tip {
-                                    this.jump_to_commit(oid, cx);
+                                } else {
+                                    this.show_branch(key.clone(), tip, window, cx);
                                 }
                             }))
                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -380,16 +437,20 @@ impl RepoView {
                         let b = &r.branches[bi];
                         let (remote, branch) = (r.name.clone(), b.clone());
                         let tip = r.oids.get(b).copied();
+                        let key = BranchKey::Remote(r.name.clone(), b.clone());
+                        let marked = self.branch_marked(&key, tip);
+                        order.push(BranchStop { key: key.clone(), tip, row: rows.len() });
                         let (menu_remote, menu_branch) = (r.name.clone(), b.clone());
                         let full = format!("{}/{}", r.name, b);
                         rows.push(
                             super::branch_dnd::draggable(Self::item(ElementId::NamedInteger(format!("remote-{ri}").into(), bi as u64), 46. + depth as f32 * BRANCH_INDENT), full, true)
-                                .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                                .when(marked, |s| s.bg(t.selected.opacity(0.4)))
+                                .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                                     if ev.click_count() == 2 {
                                         let (r, b) = (remote.clone(), branch.clone());
                                         this.run_op("Checkout", move |p| git::ops::checkout_remote(p, &r, &b), cx);
-                                    } else if let Some(oid) = tip {
-                                        this.jump_to_commit(oid, cx);
+                                    } else {
+                                        this.show_branch(key.clone(), tip, window, cx);
                                     }
                                 }))
                                 .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -416,6 +477,7 @@ impl RepoView {
         // branches fill the top; everything below docks at the bottom of the
         // sidebar and opens upwards
         let branch_rows = std::mem::take(&mut rows);
+        self.branch_order = order;
         rows = worktree_rows;
 
         // ---- Tags (only when there are any) ---------------------------------------
@@ -544,7 +606,18 @@ impl RepoView {
                 ),
             )
             .when(super::repo_view::wip_in_sidebar(), |s| s.child(self.render_wip_entry(cx)))
-            .child(div().id("sidebar-scroll").flex_1().min_h_0().overflow_y_scroll().pb(px(8.)).children(branch_rows))
+            .child(
+                div()
+                    .id("sidebar-scroll")
+                    .key_context("Sidebar")
+                    .track_focus(&self.sidebar_focus)
+                    .track_scroll(&self.sidebar_scroll)
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pb(px(8.))
+                    .children(branch_rows),
+            )
             .when(!rows.is_empty(), |s| {
                 s.child(
                     div()

@@ -104,6 +104,13 @@ pub struct RepoView {
     pub(super) cols_dirty: bool,
     /// sidebar branch groups ("feature" for feature/x) that are collapsed
     pub(super) collapsed_groups: std::collections::HashSet<String>,
+    /// focus of the sidebar branch list (arrow keys move between branches)
+    pub(super) sidebar_focus: gpui::FocusHandle,
+    pub(super) sidebar_scroll: gpui::ScrollHandle,
+    /// branch last clicked / moved to in the sidebar
+    pub(super) branch_cursor: Option<super::sidebar::BranchKey>,
+    /// branches in the order the sidebar shows them (filled while rendering)
+    pub(super) branch_order: Vec<super::sidebar::BranchStop>,
     pub(super) selection: Selection,
     pub(super) detail: Option<CommitDetail>,
     pub(super) summary: Entity<TextInput>,
@@ -203,6 +210,10 @@ impl RepoView {
             cols: super::graph_view::Columns::load(),
             cols_dirty: false,
             collapsed_groups: Default::default(),
+            sidebar_focus: cx.focus_handle(),
+            sidebar_scroll: gpui::ScrollHandle::new(),
+            branch_cursor: None,
+            branch_order: Vec::new(),
             selection: Selection::None,
             detail: None,
             summary,
@@ -1173,6 +1184,8 @@ impl Render for RepoView {
             .on_action(cx.listener(Self::on_new_branch))
             .on_action(cx.listener(Self::on_dismiss))
             .on_action(cx.listener(Self::on_select_prev))
+            .on_action(cx.listener(Self::on_branch_prev))
+            .on_action(cx.listener(Self::on_branch_next))
             .on_action(cx.listener(Self::on_select_next))
             .on_action(cx.listener(Self::on_select_first))
             .on_action(cx.listener(Self::on_select_last))
