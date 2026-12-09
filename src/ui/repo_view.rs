@@ -111,6 +111,8 @@ pub struct RepoView {
     pub(super) branch_cursor: Option<super::sidebar::BranchKey>,
     /// branches in the order the sidebar shows them (filled while rendering)
     pub(super) branch_order: Vec<super::sidebar::BranchStop>,
+    /// scroll of the unstaged / staged file lists in the commit panel
+    pub(super) wip_scroll: [gpui::ScrollHandle; 2],
     pub(super) selection: Selection,
     pub(super) detail: Option<CommitDetail>,
     pub(super) summary: Entity<TextInput>,
@@ -214,6 +216,7 @@ impl RepoView {
             sidebar_scroll: gpui::ScrollHandle::new(),
             branch_cursor: None,
             branch_order: Vec::new(),
+            wip_scroll: [gpui::ScrollHandle::new(), gpui::ScrollHandle::new()],
             selection: Selection::None,
             detail: None,
             summary,

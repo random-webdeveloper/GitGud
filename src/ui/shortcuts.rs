@@ -292,8 +292,43 @@ impl RepoView {
         self.move_branch_cursor(1, cx);
     }
 
+    /// Up / Down while a file is open: the previous / next changed file of
+    /// the working copy (unstaged, then staged) or of the commit.
+    fn move_file(&mut self, step: isize, cx: &mut Context<Self>) {
+        let Some(fv) = self.file_view.as_ref() else { return };
+        let (path, source) = (fv.path.clone(), fv.source);
+        let list: Vec<(String, FileSource)> = match source {
+            FileSource::Unstaged | FileSource::Staged => self
+                .status
+                .unstaged
+                .iter()
+                .map(|f| (f.path.clone(), FileSource::Unstaged))
+                .chain(self.status.staged.iter().map(|f| (f.path.clone(), FileSource::Staged)))
+                .collect(),
+            FileSource::Commit(oid) => match self.detail.as_ref().filter(|d| d.oid == oid) {
+                Some(d) => d.files.iter().map(|f| (f.path.clone(), source)).collect(),
+                None => return,
+            },
+        };
+        let Some(pos) = list.iter().position(|(p, s)| *p == path && *s == source) else { return };
+        let next = (pos as isize + step).clamp(0, list.len() as isize - 1) as usize;
+        if next == pos {
+            return;
+        }
+        let (p, s) = list[next].clone();
+        // keep the row in view in its panel list
+        let unstaged = self.status.unstaged.len();
+        match s {
+            FileSource::Unstaged => self.wip_scroll[0].scroll_to_item(next),
+            FileSource::Staged => self.wip_scroll[1].scroll_to_item(next - unstaged),
+            FileSource::Commit(_) => {}
+        }
+        self.open_file(p, s, cx);
+    }
+
     pub(super) fn on_select_prev(&mut self, _: &SelectPrev, _: &mut Window, cx: &mut Context<Self>) {
         if self.file_view.is_some() {
+            self.move_file(-1, cx);
             return;
         }
         let row = self.selected_row().map(|r| r.saturating_sub(1)).unwrap_or(0);
@@ -302,6 +337,7 @@ impl RepoView {
 
     pub(super) fn on_select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
         if self.file_view.is_some() {
+            self.move_file(1, cx);
             return;
         }
         let row = self.selected_row().map(|r| r + 1).unwrap_or(0);

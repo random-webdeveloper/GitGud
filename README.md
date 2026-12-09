@@ -108,6 +108,7 @@ is asked for again after a day).
 | Copy commit SHA | Ctrl+C | ⌘C |
 | Previous / next commit in the graph | ↑ / ↓ | ↑ / ↓ |
 | Previous / next branch (after clicking one in the sidebar) | ↑ / ↓ | ↑ / ↓ |
+| Previous / next changed file (while a file is open) | ↑ / ↓ | ↑ / ↓ |
 | First / last commit | Home / End | Home / End |
 | Open first changed file | Enter | ↩ |
 | Close menu / dialog / file view | Esc | Esc |

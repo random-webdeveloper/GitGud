@@ -194,6 +194,7 @@ impl RepoView {
             .child(
                 div()
                     .id(id)
+                    .track_scroll(&self.wip_scroll[staged as usize])
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
