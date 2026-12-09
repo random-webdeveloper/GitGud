@@ -201,6 +201,8 @@ impl RepoView {
             };
             let color = t.lane(grow.color as usize);
             let dim = searching && commit.is_none_or(|c| !self.search_set.contains(&c.oid));
+            // on the upstream but not pulled yet
+            let unpulled = !selected && commit.is_some_and(|c| data.unpulled.contains(&c.oid));
 
             // refs column
             let mut refs_cell = div()
@@ -392,6 +394,7 @@ impl RepoView {
                     .when(selected, |s| s.bg(t.selected))
                     .when(!selected, |s| s.hover(|s| s.bg(t.hover.opacity(0.7))))
                     .when(dim, |s| s.opacity(0.35))
+                    .when(unpulled && !dim, |s| s.opacity(0.5))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         window.focus(&this.list_focus);
                         this.select(sel, cx)

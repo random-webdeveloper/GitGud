@@ -72,6 +72,8 @@ pub struct BranchInfo {
     pub ahead: usize,
     pub behind: usize,
     pub has_upstream: bool,
+    /// the commit the branch points at
+    pub oid: Option<Oid>,
 }
 
 #[derive(Clone, Debug)]
@@ -80,6 +82,8 @@ pub struct RemoteInfo {
     pub url: String,
     pub host: Host,
     pub branches: Vec<String>,
+    /// commit each of `branches` points at
+    pub oids: HashMap<String, Oid>,
 }
 
 #[derive(Clone, Debug)]
@@ -146,6 +150,9 @@ pub struct RepoData {
     pub graph: Vec<GraphRow>,
     pub max_lanes: usize,
     pub refs: HashMap<Oid, Vec<RefLabel>>,
+    /// commits on the upstream of a local branch that the branch does not
+    /// have yet (not pulled); drawn greyed out
+    pub unpulled: HashSet<Oid>,
     /// Unix time of the last fetch (mtime of FETCH_HEAD)
     pub last_fetch: Option<i64>,
     pub user_name: Option<String>,
@@ -334,17 +341,25 @@ pub fn load(path: &Path, show_all: bool, with_wip: bool) -> Result<RepoData> {
     // ---- local branches -------------------------------------------------
     let mut locals = Vec::new();
     let (mut ahead, mut behind) = (0, 0);
+    let mut unpulled = HashSet::new();
     for b in repo.branches(Some(BranchType::Local))? {
         let (branch, _) = b?;
         let Some(bname) = branch.name()?.map(str::to_string) else { continue };
         let is_head = branch.is_head();
-        let mut info = BranchInfo { name: bname, is_head, ahead: 0, behind: 0, has_upstream: false };
+        let mut info = BranchInfo { name: bname, is_head, ahead: 0, behind: 0, has_upstream: false, oid: branch.get().target() };
         if let (Ok(up), Some(local_oid)) = (branch.upstream(), branch.get().target()) {
             info.has_upstream = true;
             if let Some(up_oid) = up.get().target() {
                 if let Ok((a, b)) = repo.graph_ahead_behind(local_oid, up_oid) {
                     info.ahead = a;
                     info.behind = b;
+                }
+                if info.behind > 0 {
+                    if let Ok(mut walk) = repo.revwalk() {
+                        if walk.push(up_oid).is_ok() && walk.hide(local_oid).is_ok() {
+                            unpulled.extend(walk.flatten());
+                        }
+                    }
                 }
             }
         }
@@ -364,7 +379,7 @@ pub fn load(path: &Path, show_all: bool, with_wip: bool) -> Result<RepoData> {
             .ok()
             .and_then(|r| r.url().map(str::to_string))
             .unwrap_or_default();
-        remotes.push(RemoteInfo { name: rname.to_string(), host: Host::from_url(&url), url, branches: vec![] });
+        remotes.push(RemoteInfo { name: rname.to_string(), host: Host::from_url(&url), url, branches: vec![], oids: HashMap::new() });
     }
     for b in repo.branches(Some(BranchType::Remote))? {
         let (branch, _) = b?;
@@ -374,6 +389,9 @@ pub fn load(path: &Path, show_all: bool, with_wip: bool) -> Result<RepoData> {
         }
         if let Some((remote, short)) = full.split_once('/') {
             if let Some(r) = remotes.iter_mut().find(|r| r.name == remote) {
+                if let Some(oid) = branch.get().target() {
+                    r.oids.insert(short.to_string(), oid);
+                }
                 r.branches.push(short.to_string());
             }
         }
@@ -533,6 +551,7 @@ pub fn load(path: &Path, show_all: bool, with_wip: bool) -> Result<RepoData> {
         graph,
         max_lanes,
         refs,
+        unpulled,
         last_fetch,
         user_name,
         undo,

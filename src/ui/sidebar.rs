@@ -296,6 +296,7 @@ impl RepoView {
                     };
                     let b = &data.locals[ix];
                     let name = b.name.clone();
+                    let tip = b.oid;
                     let menu_name = b.name.clone();
                     let fg = if b.is_head { t.primary } else { t.on_surface_variant };
                     let drag_row = super::branch_dnd::draggable(Self::item(("local", ix), 26. + depth as f32 * BRANCH_INDENT), b.name.clone(), false);
@@ -304,10 +305,13 @@ impl RepoView {
                         row
                             .when(b.is_head, |s| s.bg(t.selected.opacity(0.6)))
                             .text_color(fg)
+                            // click: show the branch tip in the graph; double-click: check out
                             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                                 if ev.click_count() == 2 {
                                     let n = name.clone();
                                     this.run_op("Checkout", move |p| git::ops::checkout(p, &n), cx);
+                                } else if let Some(oid) = tip {
+                                    this.jump_to_commit(oid, cx);
                                 }
                             }))
                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -375,6 +379,7 @@ impl RepoView {
                         };
                         let b = &r.branches[bi];
                         let (remote, branch) = (r.name.clone(), b.clone());
+                        let tip = r.oids.get(b).copied();
                         let (menu_remote, menu_branch) = (r.name.clone(), b.clone());
                         let full = format!("{}/{}", r.name, b);
                         rows.push(
@@ -383,6 +388,8 @@ impl RepoView {
                                     if ev.click_count() == 2 {
                                         let (r, b) = (remote.clone(), branch.clone());
                                         this.run_op("Checkout", move |p| git::ops::checkout_remote(p, &r, &b), cx);
+                                    } else if let Some(oid) = tip {
+                                        this.jump_to_commit(oid, cx);
                                     }
                                 }))
                                 .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
