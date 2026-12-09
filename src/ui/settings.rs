@@ -80,6 +80,19 @@ impl Workspace {
         crate::avatars::reset(cx);
     }
 
+    fn set_wip_in_sidebar(&mut self, on: bool, cx: &mut Context<Self>) {
+        super::repo_view::set_wip_in_sidebar(on);
+        self.state.wip_in_sidebar = on;
+        self.state.save();
+        // the graph gains / loses its WIP row
+        for tab in &self.tabs {
+            if let Tab::Repo(v) = tab {
+                v.update(cx, |v, cx| v.reload(cx));
+            }
+        }
+        cx.notify();
+    }
+
     fn save_identity(&mut self, cx: &mut Context<Self>) {
         let Some(s) = self.settings.as_mut() else { return };
         let Some((path, _)) = s.repo.clone() else { return };
@@ -110,6 +123,7 @@ impl Workspace {
         let light = !t.dark;
         let current = theme::text_size();
         let gravatar = self.state.gravatar;
+        let wip_in_sidebar = self.state.wip_in_sidebar;
         let changed = (s.name.read(cx).text().trim(), s.email.read(cx).text().trim()) != (s.initial.0.as_str(), s.initial.1.as_str());
 
         let label = |text: &'static str| div().text_size(theme::text_sm()).font_weight(FontWeight::BOLD).text_color(t.on_surface_variant).child(text);
@@ -265,6 +279,30 @@ impl Workspace {
                                             .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
                                                 "Sends a hash of each commit author's e-mail to gravatar.com. \
                                                  GitHub noreply addresses always show the GitHub picture.",
+                                            )),
+                                    ),
+                            )
+                            .child(label("WORKING COPY"))
+                            .child(
+                                div()
+                                    .id("wip-in-sidebar")
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(10.))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| this.set_wip_in_sidebar(!wip_in_sidebar, cx)))
+                                    .child(div().pt(px(1.)).child(super::overlay::checkbox(wip_in_sidebar)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.))
+                                            .child("Show the working copy above the branches")
+                                            .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
+                                                "Instead of as the first row of the commit graph. \
+                                                 It is shown there even when nothing has changed.",
                                             )),
                                     ),
                             )

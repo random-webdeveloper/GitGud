@@ -146,6 +146,45 @@ impl RepoView {
             .into_any_element()
     }
 
+    /// "Working copy" entry above the branches (setting), with the kinds of
+    /// change it holds; selecting it opens the commit panel.
+    fn render_wip_entry(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme();
+        let s = &self.status;
+        let (m, a, d) = (s.count(&['M', 'R', 'C']), s.count(&['A', '?']), s.count(&['D']));
+        let selected = self.selection == super::repo_view::Selection::Wip && self.file_view.is_none();
+        let fg = if self.wip_dirty() { t.on_surface } else { t.on_surface_variant };
+        div().flex_none().px(px(4.)).pb(px(4.)).child(
+            div()
+                .id("wip-entry")
+                .h(px(28.))
+                .pl(px(10.))
+                .pr(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .text_color(fg)
+                .when(selected, |s| s.bg(t.selected))
+                .when(!selected, |s| s.hover(|s| s.bg(t.hover)))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.close_file(cx);
+                    this.select(super::repo_view::Selection::Wip, cx);
+                    window.focus(&this.list_focus);
+                }))
+                .child(icon(Icon::Edit, px(13.), fg))
+                .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child("Working copy"))
+                .when_some(s.in_progress.as_ref(), |el, op| {
+                    el.child(div().text_size(theme::text_xs()).font_weight(FontWeight::BOLD).text_color(t.modified).child(op.kind.label()))
+                })
+                .when(m > 0, |el| el.child(super::graph_view::stat(Icon::Edit, m, t.modified)))
+                .when(a > 0, |el| el.child(super::graph_view::stat(Icon::Add, a, t.added)))
+                .when(d > 0, |el| el.child(super::graph_view::stat(Icon::Remove, d, t.deleted)))
+                .when(!self.wip_dirty(), |el| el.child(div().text_size(theme::text_xs()).text_color(t.outline).child("clean"))),
+        )
+    }
+
     pub(super) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let filter = self.filter.read(cx).text().to_lowercase();
@@ -496,6 +535,7 @@ impl RepoView {
                         .child(div().flex_1().min_w_0().overflow_hidden().child(self.filter.clone())),
                 ),
             )
+            .when(super::repo_view::wip_in_sidebar(), |s| s.child(self.render_wip_entry(cx)))
             .child(div().id("sidebar-scroll").flex_1().min_h_0().overflow_y_scroll().pb(px(8.)).children(branch_rows))
             .when(!rows.is_empty(), |s| {
                 s.child(

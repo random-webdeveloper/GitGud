@@ -85,6 +85,7 @@ fn main() {
         theme::set_light(saved.light);
         theme::set_text_size(saved.text_size);
         avatars::set_gravatar(saved.gravatar);
+        ui::repo_view::set_wip_in_sidebar(saved.wip_in_sidebar);
         ui::updater_ui::init(cx);
 
         ui::text_input::bind_keys(cx);

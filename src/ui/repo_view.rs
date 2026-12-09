@@ -72,6 +72,18 @@ impl Sections {
     }
 }
 
+static WIP_IN_SIDEBAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Working copy shown above the sidebar branches (always) instead of as the
+/// first graph row (only with changes). App-wide setting.
+pub fn set_wip_in_sidebar(on: bool) {
+    WIP_IN_SIDEBAR.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn wip_in_sidebar() -> bool {
+    WIP_IN_SIDEBAR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct RepoView {
     pub path: PathBuf,
     pub(super) focus_handle: gpui::FocusHandle,
@@ -304,7 +316,7 @@ impl RepoView {
                 let Ok(status) = status else { return };
                 let dirty = !status.unstaged.is_empty() || !status.staged.is_empty() || status.in_progress.is_some();
                 let had_wip = this.data.as_ref().is_some_and(|d| d.has_wip);
-                if dirty != had_wip {
+                if (dirty && !wip_in_sidebar()) != had_wip {
                     this.reload(cx);
                     return;
                 }
@@ -323,10 +335,11 @@ impl RepoView {
     }
 
     fn apply_selection_rules(&mut self) {
-        let dirty = self.show_wip();
+        let dirty = self.wip_dirty();
+        let shown = self.show_wip();
         match self.selection {
             Selection::None if dirty => self.selection = Selection::Wip,
-            Selection::Wip if !dirty => self.selection = Selection::None,
+            Selection::Wip if !shown => self.selection = Selection::None,
             _ => {}
         }
     }
@@ -342,10 +355,16 @@ impl RepoView {
         !self.status.unstaged.is_empty() || !self.status.staged.is_empty()
     }
 
-    /// The working-copy row / panel is shown: changes or a stopped merge,
+    /// There is something in the working copy: changes or a stopped merge,
     /// rebase, cherry-pick or revert.
-    pub fn show_wip(&self) -> bool {
+    pub fn wip_dirty(&self) -> bool {
         self.has_changes() || self.status.in_progress.is_some()
+    }
+
+    /// The working copy can be selected: it has something, or it lives in
+    /// the sidebar, where it is always shown.
+    pub fn show_wip(&self) -> bool {
+        wip_in_sidebar() || self.wip_dirty()
     }
 
     // ---- loading ------------------------------------------------------------
@@ -359,7 +378,8 @@ impl RepoView {
                 .spawn(async move {
                     let status = git::status(&path).unwrap_or_default();
                     let dirty = !status.unstaged.is_empty() || !status.staged.is_empty() || status.in_progress.is_some();
-                    (git::load(&path, show_all, dirty), status)
+                    // the graph's WIP row, unless the working copy is in the sidebar
+                    (git::load(&path, show_all, dirty && !wip_in_sidebar()), status)
                 })
                 .await;
             this.update(cx, |this, cx| {

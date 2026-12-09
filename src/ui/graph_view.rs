@@ -540,7 +540,7 @@ impl RepoView {
     }
 }
 
-fn stat(ic: Icon, n: usize, color: Hsla) -> impl IntoElement {
+pub(super) fn stat(ic: Icon, n: usize, color: Hsla) -> impl IntoElement {
     div()
         .flex()
         .items_center()

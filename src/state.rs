@@ -20,6 +20,10 @@ pub struct AppState {
     /// load commit author pictures from Gravatar (sends e-mail hashes there)
     #[serde(default)]
     pub gravatar: bool,
+    /// working copy as an entry above the sidebar branches instead of the
+    /// first row of the commit graph
+    #[serde(default)]
+    pub wip_in_sidebar: bool,
 }
 
 fn default_text_size() -> f32 {
@@ -28,7 +32,7 @@ fn default_text_size() -> f32 {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false }
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false }
     }
 }
 
