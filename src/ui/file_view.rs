@@ -487,7 +487,7 @@ impl RepoView {
         };
 
         div()
-            .w(theme::SIDEBAR_W)
+            .w(self.sidebar_w())
             .flex_none()
             .flex()
             .flex_col()

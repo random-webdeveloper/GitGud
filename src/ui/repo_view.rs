@@ -1100,11 +1100,17 @@ impl Render for RepoView {
                 )
                 .into_any_element()
         } else {
+            self.save_cols_after_drag(cx);
+            let left = if self.file_view.is_some() { self.render_file_history(cx).into_any_element() } else { self.render_sidebar(cx).into_any_element() };
             div()
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(if self.file_view.is_some() { self.render_file_history(cx).into_any_element() } else { self.render_sidebar(cx).into_any_element() })
+                .on_drag_move(cx.listener(|this, ev: &gpui::DragMoveEvent<super::sidebar::DraggedSidebar>, _, cx| {
+                    let x = f32::from(ev.event.position.x - ev.bounds.origin.x);
+                    this.resize_sidebar(x, f32::from(ev.bounds.size.width), cx);
+                }))
+                .child(self.with_sidebar_grip(left, cx))
                 .child(if self.file_view.is_some() { self.render_file_view(cx).into_any_element() } else { self.render_graph(cx).into_any_element() })
                 .child(self.render_panel(cx))
                 .into_any_element()

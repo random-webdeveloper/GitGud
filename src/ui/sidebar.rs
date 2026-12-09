@@ -11,7 +11,62 @@ use crate::assets::Icon;
 use crate::git::{self, Host};
 use crate::theme::{self, theme};
 
+/// Narrowest the left column can be dragged to, and how much room it
+/// always leaves the commit list next to the detail panel.
+const MIN_SIDEBAR_W: f32 = 180.;
+const MIN_CENTRE_W: f32 = 320.;
+
+/// The left column's right edge being dragged.
+pub(super) struct DraggedSidebar;
+
+impl Render for DraggedSidebar {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
 impl RepoView {
+    pub(super) fn sidebar_w(&self) -> gpui::Pixels {
+        px(self.cols.sidebar)
+    }
+
+    /// Body drag: put the left column's right edge at `x` (relative to the
+    /// body, which is `total` wide).
+    pub(super) fn resize_sidebar(&mut self, x: f32, total: f32, cx: &mut Context<Self>) {
+        let max = (total - f32::from(theme::DETAIL_W) - MIN_CENTRE_W).max(MIN_SIDEBAR_W);
+        let w = x.clamp(MIN_SIDEBAR_W, max).round();
+        if w != self.cols.sidebar {
+            self.cols.sidebar = w;
+            self.cols_dirty = true;
+            cx.notify();
+        }
+    }
+
+    /// Left column with a grip on its right edge to resize it; double-click
+    /// the grip for the default width.
+    pub(super) fn with_sidebar_grip(&self, column: AnyElement, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme();
+        div().relative().flex_none().flex().child(column).child(
+            div()
+                .id("sidebar-grip")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(5.))
+                .cursor_col_resize()
+                .hover(|s| s.bg(t.primary.opacity(0.5)))
+                .on_drag(DraggedSidebar, |_, _, _, cx| cx.new(|_| DraggedSidebar))
+                .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                    if ev.click_count() == 2 {
+                        this.cols.sidebar = f32::from(theme::SIDEBAR_W);
+                        this.cols.save();
+                        cx.notify();
+                    }
+                })),
+        )
+    }
+
     fn section_header(
         &self,
         id: &'static str,
@@ -96,7 +151,7 @@ impl RepoView {
         let filter = self.filter.read(cx).text().to_lowercase();
         let matches = |s: &str| filter.is_empty() || s.to_lowercase().contains(&filter);
         let Some(data) = self.data.clone() else {
-            return div().w(theme::SIDEBAR_W).flex_none().bg(t.surface_low).into_any_element();
+            return div().w(self.sidebar_w()).flex_none().bg(t.surface_low).into_any_element();
         };
 
         let mut rows: Vec<AnyElement> = Vec::new();
@@ -415,7 +470,7 @@ impl RepoView {
         }
 
         div()
-            .w(theme::SIDEBAR_W)
+            .w(self.sidebar_w())
             .flex_none()
             .flex()
             .flex_col()
@@ -426,7 +481,7 @@ impl RepoView {
             .child(
                 div().flex_none().p(px(8.)).pb(px(4.)).child(
                     div()
-                        .w(theme::SIDEBAR_W - px(17.))
+                        .w(self.sidebar_w() - px(17.))
                         .h(px(28.))
                         .px(px(10.))
                         .flex()

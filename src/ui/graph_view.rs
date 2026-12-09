@@ -28,11 +28,13 @@ pub struct Columns {
     pub refs: f32,
     /// None = fit the lanes of the repository
     pub graph: Option<f32>,
+    /// width of the left column (branches, or a file's history)
+    pub sidebar: f32,
 }
 
 impl Default for Columns {
     fn default() -> Self {
-        Self { refs: REFS_W, graph: None }
+        Self { refs: REFS_W, graph: None, sidebar: f32::from(theme::SIDEBAR_W) }
     }
 }
 
@@ -141,6 +143,14 @@ fn paint_row(bounds: Bounds<Pixels>, row: &GraphRow, wip: bool, window: &mut Win
 impl RepoView {
     fn auto_graph_width(data: &RepoData) -> f32 {
         (28. + (data.max_lanes.saturating_sub(1)) as f32 * theme::LANE_W_GRAPH).clamp(64., MAX_GRAPH_W)
+    }
+
+    /// Persist the column widths once a resize drag has ended.
+    pub(super) fn save_cols_after_drag(&mut self, cx: &mut Context<Self>) {
+        if self.cols_dirty && !cx.has_active_drag() {
+            self.cols_dirty = false;
+            self.cols.save();
+        }
     }
 
     fn graph_width(&self, data: &RepoData) -> f32 {
@@ -407,11 +417,7 @@ impl RepoView {
         let count = data.as_ref().map(|d| d.commits.len()).unwrap_or(0);
         let gw = data.as_ref().map(|d| self.graph_width(d)).unwrap_or(64.);
         let refs_w = self.cols.refs;
-        // persist the widths once a column drag has ended
-        if self.cols_dirty && !cx.has_active_drag() {
-            self.cols_dirty = false;
-            self.cols.save();
-        }
+        self.save_cols_after_drag(cx);
         let show_all = self.show_all;
         let last_fetch = data
             .as_ref()
