@@ -1,4 +1,4 @@
-//! Drag a branch onto another one (sidebar or ref pills in the graph) to
+//! Drag a branch onto another one (sidebar, or its commit row in the graph) to
 //! get a merge offer. Any branch can be dragged; only local branches accept
 //! a drop, since you can't merge into a remote-tracking branch.
 

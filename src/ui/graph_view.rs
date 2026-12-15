@@ -227,7 +227,6 @@ impl RepoView {
                         .child(ref_pill(l, color, pill_max));
                     if l.local {
                         pill = super::branch_dnd::draggable(pill, l.name.clone(), false);
-                        pill = self.droppable(pill, l.name.clone(), cx);
                     } else if let Some(remote) = l.remote_ref.clone() {
                         pill = super::branch_dnd::draggable(pill, remote, true);
                     }
@@ -383,9 +382,17 @@ impl RepoView {
                 Some(c) => Selection::Commit(c.oid),
                 None => Selection::Wip,
             };
+            // the whole row accepts a dragged branch, not just the small pill:
+            // it merges into the checked-out branch here, else the first local one
+            let drop_target = commit.and_then(|c| data.refs.get(&c.oid)).and_then(|labels| {
+                labels.iter().find(|l| l.local && l.head).or_else(|| labels.iter().find(|l| l.local)).map(|l| l.name.clone())
+            });
+            let mut row = div().id(("row", ix));
+            if let Some(target) = drop_target {
+                row = self.droppable(row, target, cx);
+            }
             out.push(
-                div()
-                    .id(("row", ix))
+                row
                     .h(px(theme::ROW_H))
                     .w_full()
                     .flex()
