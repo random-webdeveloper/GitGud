@@ -14,6 +14,8 @@ pub struct Theme {
     pub dark: bool,
     // Surfaces
     pub surface_lowest: Hsla,
+    /// tab bar at the top (a bit lighter than the status bar)
+    pub titlebar: Hsla,
     pub surface: Hsla,
     pub surface_low: Hsla,
     pub surface_container: Hsla,
@@ -69,6 +71,7 @@ impl Theme {
         Self {
             dark: true,
             surface_lowest: c(0x0c0e13),
+            titlebar: c(0x16181d),
             surface: c(0x111318),
             surface_low: c(0x191c20),
             surface_container: c(0x1d2024),
@@ -117,6 +120,7 @@ impl Theme {
         Self {
             dark: false,
             surface_lowest: c(0xffffff),
+            titlebar: c(0xffffff),
             surface: c(0xf9f9ff),
             surface_low: c(0xf3f3fa),
             surface_container: c(0xededf4),
@@ -168,6 +172,7 @@ impl Theme {
         Self {
             dark: true,
             surface_lowest: c(0x262626),
+            titlebar: c(0x2a2a2a),
             surface: c(0x1e1e1e),
             surface_low: c(0x252525),
             surface_container: c(0x2c2c2c),

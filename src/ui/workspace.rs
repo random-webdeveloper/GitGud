@@ -459,7 +459,7 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_end()
-            .when(!translucent, |s| s.bg(t.surface_lowest))
+            .when(!translucent, |s| s.bg(t.titlebar))
             .when(translucent, |s| {
                 s.relative().child(
                     canvas(|_, _, _| {}, move |b, _, window, _| paint_titlebar_bg(b, corner, active_tab.get(), window))
@@ -829,7 +829,7 @@ fn paint_titlebar_bg(bar: Bounds<Pixels>, corner: Pixels, tab: Option<Bounds<Pix
     }
     path.close();
     if let Ok(path) = path.build() {
-        window.paint_path(path, theme::pane(theme().surface_lowest));
+        window.paint_path(path, theme::pane(theme().titlebar));
     }
 }
 
