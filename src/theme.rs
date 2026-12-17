@@ -168,6 +168,8 @@ impl Theme {
 
 static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
 static LIGHT: AtomicBool = AtomicBool::new(false);
+/// window background lets the desktop shimmer through (Settings)
+static TRANSLUCENT: AtomicBool = AtomicBool::new(true);
 /// base text size in tenths of a pixel (120 = 12 px)
 static TEXT_TENTHS: AtomicU32 = AtomicU32::new(120);
 
@@ -182,6 +184,33 @@ pub fn theme() -> &'static Theme {
 
 pub fn set_light(light: bool) {
     LIGHT.store(light, Ordering::Relaxed);
+}
+
+pub fn set_translucent(on: bool) {
+    TRANSLUCENT.store(on, Ordering::Relaxed);
+}
+
+pub fn translucent() -> bool {
+    TRANSLUCENT.load(Ordering::Relaxed)
+}
+
+/// How the window asks the platform to draw behind it. Blurred where the
+/// platform can (macOS vibrancy, Windows acrylic, KDE blur), otherwise plain
+/// alpha; never opaque, the Linux client decorations need the transparent
+/// corners.
+pub fn window_background() -> gpui::WindowBackgroundAppearance {
+    if translucent() { gpui::WindowBackgroundAppearance::Blurred } else { gpui::WindowBackgroundAppearance::Transparent }
+}
+
+/// Background of a large window area (titlebar, toolbar, sidebar, graph,
+/// panel, status bar): slightly see-through while the window is translucent.
+/// Areas paint this directly on the window, never on top of each other, so
+/// the alpha does not stack. Dialogs, menus and controls stay opaque.
+pub fn pane(c: Hsla) -> Hsla {
+    if !translucent() {
+        return c;
+    }
+    c.opacity(if theme().dark { 0.78 } else { 0.74 })
 }
 
 /// Base UI text size in px (11–14); everything text-related scales with it.

@@ -1,4 +1,4 @@
-//! Settings dialog: theme (dark / light), UI text size, and the git
+//! Settings dialog: theme (dark / light), UI text size, translucency, and the git
 //! identity (user.name / user.email) of the repository in the active tab.
 
 use gpui::{AnyElement, Context, Entity, FontWeight, Window, anchored, deferred, div, prelude::*, px};
@@ -73,6 +73,14 @@ impl Workspace {
         cx.refresh_windows();
     }
 
+    fn set_translucent(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        theme::set_translucent(on);
+        self.state.translucent = on;
+        self.state.save();
+        window.set_background_appearance(theme::window_background());
+        cx.refresh_windows();
+    }
+
     fn set_gravatar(&mut self, on: bool, cx: &mut Context<Self>) {
         crate::avatars::set_gravatar(on);
         self.state.gravatar = on;
@@ -123,6 +131,7 @@ impl Workspace {
         let light = !t.dark;
         let current = theme::text_size();
         let gravatar = self.state.gravatar;
+        let translucent = self.state.translucent;
         let wip_in_sidebar = self.state.wip_in_sidebar;
         let changed = (s.name.read(cx).text().trim(), s.email.read(cx).text().trim()) != (s.initial.0.as_str(), s.initial.1.as_str());
 
@@ -258,6 +267,29 @@ impl Workspace {
                             .child(label("APPEARANCE"))
                             .child(row("Theme", theme_ctl.into_any_element()))
                             .child(row("Text size", size_ctl.into_any_element()))
+                            .child(
+                                div()
+                                    .id("translucent")
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(10.))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, window, cx| this.set_translucent(!translucent, window, cx)))
+                                    .child(div().pt(px(1.)).child(super::overlay::checkbox(translucent)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.))
+                                            .child("Translucent window")
+                                            .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
+                                                "Lets the desktop shimmer through the window background, \
+                                                 blurred where the system supports it.",
+                                            )),
+                                    ),
+                            )
                             .child(label("AUTHOR PICTURES"))
                             .child(
                                 div()

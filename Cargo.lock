@@ -2250,6 +2250,8 @@ dependencies = [
  "syntect",
  "unicode-segmentation",
  "ureq",
+ "wayland-client",
+ "wayland-protocols 0.32.13",
 ]
 
 [[package]]

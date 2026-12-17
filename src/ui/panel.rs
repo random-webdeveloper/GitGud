@@ -52,7 +52,7 @@ impl RepoView {
             .flex()
             .flex_col()
             .min_h_0()
-            .bg(t.surface_low)
+            .bg(theme::pane(t.surface_low))
             .border_l_1()
             .border_color(t.outline_variant.opacity(0.5))
             .child(content)

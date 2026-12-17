@@ -491,7 +491,7 @@ impl RepoView {
             .flex_none()
             .flex()
             .flex_col()
-            .bg(t.surface_low)
+            .bg(theme::pane(t.surface_low))
             .overflow_hidden()
             .border_r_1()
             .border_color(t.outline_variant.opacity(0.5))
@@ -654,7 +654,7 @@ impl RepoView {
             .min_w_0()
             .flex()
             .flex_col()
-            .bg(t.surface)
+            .bg(theme::pane(t.surface))
             .key_context("RepoList")
             .track_focus(&self.list_focus)
             .child(

@@ -4,9 +4,11 @@
 use gpui::{
     AnyElement, Bounds, Context, CursorStyle, Decorations, Entity, FontWeight, HitboxBehavior,
     MouseButton, PathPromptOptions, Pixels, Point, ResizeEdge, Size, Window, WindowControlArea,
-    canvas, div, point, prelude::*, px, transparent_black,
+    canvas, div, point, prelude::*, px, size, transparent_black,
 };
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use super::components::{ButtonKind, button, icon, icon_button};
 use super::repo_view::RepoView;
@@ -70,6 +72,9 @@ pub struct Workspace {
     pub(super) account_detail: Option<super::accounts_ui::AccountDetail>,
     pub(super) repo_list: Option<super::accounts_ui::RepoList>,
     pub(super) repo_filter: Entity<TextInput>,
+    /// Wayland blur behind the window; None once found unavailable
+    #[cfg(target_os = "linux")]
+    blur: Option<Option<super::wayland_blur::Blur>>,
 }
 
 impl Workspace {
@@ -103,6 +108,8 @@ impl Workspace {
             account_detail: None,
             repo_list: None,
             repo_filter,
+            #[cfg(target_os = "linux")]
+            blur: None,
         };
         for p in &state.open_tabs {
             if git::is_repo(p) {
@@ -319,6 +326,17 @@ impl Workspace {
             Decorations::Server => cfg!(target_os = "windows"),
         };
 
+        // Translucent: the titlebar background leaves out the active tab, so
+        // the tab sits on the window like the toolbar below it and both get
+        // the same colour (stacked see-through layers would mix).
+        let translucent = theme::translucent();
+        // window corners (client decorations), inside the 1 px frame border
+        let corner = match window.window_decorations() {
+            Decorations::Client { tiling } if !is_mac && !tiling.is_tiled() => theme::RADIUS + px(1.),
+            _ => px(0.),
+        };
+        let active_tab: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+
         let mut tabs: Vec<AnyElement> = Vec::new();
         for (ix, tab) in self.tabs.iter().enumerate() {
             let active = ix == self.active;
@@ -344,7 +362,22 @@ impl Workspace {
                     .rounded_t(theme::RADIUS)
                     .text_color(fg)
                     .cursor_pointer()
-                    .when(active, |s| s.bg(t.surface_container))
+                    .when(active, |s| s.bg(theme::pane(t.surface_container)))
+                    .when(active && translucent, |s| {
+                        let slot = active_tab.clone();
+                        s.relative().child(
+                            canvas(
+                                // the canvas fills the padding box; the tab's
+                                // background also covers its 2 px side borders
+                                move |b, _, _| slot.set(Some(Bounds::new(point(b.origin.x - px(2.), b.origin.y), size(b.size.width + px(4.), b.size.height)))),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                    })
                     .when(!active, |s| s.hover(|s| s.bg(t.hover)))
                     .border_x_2()
                     .border_color(transparent_black())
@@ -426,7 +459,16 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_end()
-            .bg(t.surface_lowest)
+            .when(!translucent, |s| s.bg(t.surface_lowest))
+            .when(translucent, |s| {
+                s.relative().child(
+                    canvas(|_, _, _| {}, move |b, _, window, _| paint_titlebar_bg(b, corner, active_tab.get(), window))
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                )
+            })
             .pl(if is_mac { px(78.) } else { px(10.) })
             .gap(px(2.))
             .child(
@@ -505,7 +547,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .bg(t.surface)
+            .bg(theme::pane(t.surface))
             .child(div().absolute().top(px(8.)).right(px(12.)).child(profile))
             .children(super::updater_ui::chip(cx).map(|c| div().absolute().bottom(px(10.)).right(px(12.)).text_size(theme::text_sm()).child(c)))
             .child(
@@ -652,6 +694,8 @@ impl Render for Workspace {
             Decorations::Client { .. } => window.set_client_inset(px(0.)),
             Decorations::Server => {}
         }
+        #[cfg(target_os = "linux")]
+        self.update_blur(decorations, rounding, window);
 
         let content = match self.tabs.get(self.active) {
             Some(Tab::Repo(v)) => v.clone().into_any_element(),
@@ -664,7 +708,8 @@ impl Render for Workspace {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(t.surface)
+            // translucent: the areas inside paint their own see-through backgrounds
+            .when(!theme::translucent(), |s| s.bg(t.surface))
             .font_family(t.font_sans.clone())
             .text_size(theme::text())
             .line_height(px((16. * theme::scale()).round()))
@@ -727,6 +772,64 @@ impl Render for Workspace {
                             }),
                     ),
             })
+    }
+}
+
+impl Workspace {
+    /// Wayland: blur behind the window's rounded rectangle while translucent.
+    #[cfg(target_os = "linux")]
+    fn update_blur(&mut self, decorations: Decorations, rounding: Pixels, window: &Window) {
+        if !theme::translucent() && self.blur.is_none() {
+            return;
+        }
+        let Some(blur) = self.blur.get_or_insert_with(|| super::wayland_blur::Blur::new(window)) else { return };
+        let size = window.viewport_size();
+        let (inset, radius) = match decorations {
+            Decorations::Client { tiling } if !tiling.is_tiled() => (f32::from(FRAME_INSET), f32::from(rounding)),
+            _ => (0., 0.),
+        };
+        // KWin measures the region from the window geometry, i.e. without
+        // the shadow inset (the protocol says surface-local; KWin differs)
+        blur.set(theme::translucent().then(|| super::wayland_blur::Area {
+            x: 0,
+            y: 0,
+            w: (f32::from(size.width) - 2. * inset) as i32,
+            h: (f32::from(size.height) - 2. * inset) as i32,
+            radius: radius.round() as i32,
+        }));
+    }
+}
+
+/// Translucent titlebar background: the whole bar except the active tab
+/// (rounded at the top like the tab), which paints its own background.
+/// `corner`: the window's own rounding, which paths are not clipped to.
+fn paint_titlebar_bg(bar: Bounds<Pixels>, corner: Pixels, tab: Option<Bounds<Pixels>>, window: &mut Window) {
+    let (left, top, right, bottom) = (bar.left(), bar.top(), bar.right(), bar.bottom());
+    let mut path = gpui::PathBuilder::fill();
+    path.move_to(point(left, bottom));
+    path.line_to(point(left, top + corner));
+    if corner > px(0.) {
+        path.arc_to(point(corner, corner), px(0.), false, true, point(left + corner, top));
+    }
+    path.line_to(point(right - corner, top));
+    if corner > px(0.) {
+        path.arc_to(point(corner, corner), px(0.), false, true, point(right, top + corner));
+    }
+    path.line_to(point(right, bottom));
+    if let Some(tab) = tab {
+        let r = theme::RADIUS.min(tab.size.width / 2.).min(tab.size.height);
+        let radii = point(r, r);
+        let (tl, tr, tt) = (tab.left(), tab.right(), tab.top());
+        path.line_to(point(tr, bottom));
+        path.line_to(point(tr, tt + r));
+        path.arc_to(radii, px(0.), false, false, point(tr - r, tt));
+        path.line_to(point(tl + r, tt));
+        path.arc_to(radii, px(0.), false, false, point(tl, tt + r));
+        path.line_to(point(tl, bottom));
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, theme::pane(theme().surface_lowest));
     }
 }
 

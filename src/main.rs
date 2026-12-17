@@ -9,7 +9,7 @@ mod ui;
 mod updater;
 
 use gpui::{
-    App, Application, Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance,
+    App, Application, Bounds, KeyBinding, TitlebarOptions,
     WindowBounds, WindowDecorations, WindowOptions, actions, point, prelude::*, px, size,
 };
 use std::borrow::Cow;
@@ -84,6 +84,7 @@ fn main() {
         let saved = state::AppState::load();
         theme::set_light(saved.light);
         theme::set_text_size(saved.text_size);
+        theme::set_translucent(saved.translucent);
         avatars::set_gravatar(saved.gravatar);
         ui::repo_view::set_wip_in_sidebar(saved.wip_in_sidebar);
         ui::updater_ui::init(cx);
@@ -103,7 +104,7 @@ fn main() {
                     traffic_light_position: Some(point(px(12.), px(11.))),
                 }),
                 window_decorations: Some(WindowDecorations::Client),
-                window_background: WindowBackgroundAppearance::Transparent,
+                window_background: theme::window_background(),
                 window_min_size: Some(size(px(960.), px(600.))),
                 // macOS: movable only while hovering the free titlebar area,
                 // so tabs can be dragged (see ui/mac_titlebar.rs)

@@ -484,7 +484,7 @@ impl RepoView {
             .min_w_0()
             .flex()
             .flex_col()
-            .bg(t.surface)
+            .bg(theme::pane(t.surface))
             .key_context("RepoList")
             .track_focus(&self.list_focus)
             .child(

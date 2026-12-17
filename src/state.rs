@@ -24,6 +24,13 @@ pub struct AppState {
     /// first row of the commit graph
     #[serde(default)]
     pub wip_in_sidebar: bool,
+    /// window background slightly see-through (blurred where supported)
+    #[serde(default = "default_true")]
+    pub translucent: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_text_size() -> f32 {
@@ -32,7 +39,7 @@ fn default_text_size() -> f32 {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false }
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false, translucent: true }
     }
 }
 

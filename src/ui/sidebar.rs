@@ -243,7 +243,7 @@ impl RepoView {
         let filter = self.filter.read(cx).text().to_lowercase();
         let matches = |s: &str| filter.is_empty() || s.to_lowercase().contains(&filter);
         let Some(data) = self.data.clone() else {
-            return div().w(self.sidebar_w()).flex_none().bg(t.surface_low).into_any_element();
+            return div().w(self.sidebar_w()).flex_none().bg(theme::pane(t.surface_low)).into_any_element();
         };
 
         let mut rows: Vec<AnyElement> = Vec::new();
@@ -583,7 +583,7 @@ impl RepoView {
             .flex_none()
             .flex()
             .flex_col()
-            .bg(t.surface_low)
+            .bg(theme::pane(t.surface_low))
             .overflow_hidden()
             .border_r_1()
             .border_color(t.outline_variant.opacity(0.5))

@@ -20,6 +20,12 @@ keyring = "4"
 sha2 = "0.10"
 syntect = { version = "5", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy", "parsing"] }
 
+# Wayland: blur behind the translucent window (ui/wayland_blur.rs)
+[target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
 # macOS titlebar: tabs can be dragged without moving the window
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2"
