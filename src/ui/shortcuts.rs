@@ -119,6 +119,7 @@ pub fn bind_keys(cx: &mut App) {
 impl RepoView {
     pub(super) fn on_refresh(&mut self, _: &Refresh, _: &mut Window, cx: &mut Context<Self>) {
         self.reload(cx);
+        self.refresh_prs(true, cx);
     }
 
     pub(super) fn on_show_working_copy(&mut self, _: &ShowWorkingCopy, window: &mut Window, cx: &mut Context<Self>) {

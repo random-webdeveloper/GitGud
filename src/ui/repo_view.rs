@@ -40,12 +40,14 @@ pub struct Sections {
     pub tags: bool,
     pub subs: bool,
     pub stash: bool,
+    /// pull / merge requests (closed at first)
+    pub prs: bool,
 }
 
 impl Default for Sections {
     /// only the branches are open at first
     fn default() -> Self {
-        Self { worktrees: false, branches: true, tags: false, subs: false, stash: false }
+        Self { worktrees: false, branches: true, tags: false, subs: false, stash: false, prs: false }
     }
 }
 
@@ -126,6 +128,10 @@ pub struct RepoView {
     pub(super) branch_popover: bool,
     pub(super) scroll: UniformListScrollHandle,
     pub(super) file_view: Option<super::file_view::FileView>,
+    /// open pull / merge requests of the primary remote (sidebar)
+    pub(super) prs: super::pr_view::PrList,
+    /// the pull request shown in the centre instead of the graph
+    pub(super) pr_view: Option<(Entity<super::pr_view::PrView>, Subscription)>,
     pub(super) context_menu: Option<super::context_menu::ContextMenu>,
     pub(super) confirm: Option<super::overlay::Confirm>,
     pub(super) prompt: Option<super::overlay::Prompt>,
@@ -185,7 +191,11 @@ impl RepoView {
             }
         }));
         // re-render when accounts / profile pictures change
-        subs.push(cx.observe_global::<super::accounts_ui::AccountsGlobal>(|_, cx| cx.notify()));
+        subs.push(cx.observe_global::<super::accounts_ui::AccountsGlobal>(|this, cx| {
+            // a new account may give this repository pull requests
+            this.refresh_prs(false, cx);
+            cx.notify();
+        }));
         // update notice / download progress in the status bar
         subs.push(cx.observe_global::<super::updater_ui::Updater>(|_, cx| cx.notify()));
         subs.push(cx.observe_window_activation(window, |this, window, cx| {
@@ -230,6 +240,8 @@ impl RepoView {
             branch_popover: false,
             scroll: UniformListScrollHandle::new(),
             file_view: None,
+            prs: Default::default(),
+            pr_view: None,
             context_menu: None,
             confirm: None,
             prompt: None,
@@ -407,6 +419,7 @@ impl RepoView {
                         }
                         this.apply_selection_rules();
                         this.refresh_file_view(cx);
+                        this.refresh_prs(false, cx);
                     }
                     (Err(e), _) => this.error = Some(e.to_string()),
                 }
@@ -1137,6 +1150,7 @@ impl Render for RepoView {
         } else {
             self.save_cols_after_drag(cx);
             let left = if self.file_view.is_some() { self.render_file_history(cx).into_any_element() } else { self.render_sidebar(cx).into_any_element() };
+            let pr = self.pr_view.as_ref().map(|(v, _)| v.clone());
             div()
                 .flex_1()
                 .min_h_0()
@@ -1150,8 +1164,13 @@ impl Render for RepoView {
                     this.resize_panel(x, f32::from(ev.bounds.size.width), cx);
                 }))
                 .child(self.with_sidebar_grip(left, cx))
-                .child(if self.file_view.is_some() { self.render_file_view(cx).into_any_element() } else { self.render_graph(cx).into_any_element() })
-                .child(self.render_panel(cx))
+                .map(|el| match pr {
+                    // a pull request gets the centre and the panel's room
+                    Some(pr) => el.child(pr),
+                    None => el
+                        .child(if self.file_view.is_some() { self.render_file_view(cx).into_any_element() } else { self.render_graph(cx).into_any_element() })
+                        .child(self.render_panel(cx)),
+                })
                 .into_any_element()
         };
 

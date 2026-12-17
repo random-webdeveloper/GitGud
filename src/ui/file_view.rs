@@ -318,12 +318,14 @@ impl RepoView {
             });
         }
         self.pull_menu = false;
+        self.pr_view = None;
         self.load_file_view(!same_file, cx);
         cx.notify();
     }
 
     pub(super) fn close_file(&mut self, cx: &mut Context<Self>) {
         self.file_view = None;
+        self.pr_view = None;
         self._file_task = None;
         cx.notify();
     }
@@ -1230,7 +1232,7 @@ impl RepoView {
     }
 }
 
-fn gutter(n: Option<u32>) -> gpui::Div {
+pub(super) fn gutter(n: Option<u32>) -> gpui::Div {
     let t = theme();
     div()
         .w(px(44.))
@@ -1253,7 +1255,7 @@ fn line_spans<'a>(fv: &'a FileView, l: &git::diff::DiffLine) -> Option<&'a Spans
 }
 
 /// A line of code, coloured when highlight spans are known.
-fn code(text: &str, spans: Option<&Spans>, fg: Hsla) -> gpui::Div {
+pub(super) fn code(text: &str, spans: Option<&Spans>, fg: Hsla) -> gpui::Div {
     let expanded;
     let text = if text.contains('\t') {
         expanded = crate::highlight::expand_tabs(text);

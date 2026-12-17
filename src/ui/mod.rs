@@ -8,7 +8,9 @@ mod file_view;
 #[cfg(target_os = "macos")]
 pub mod mac_titlebar;
 mod graph_view;
+mod markdown;
 mod panel;
+mod pr_view;
 mod rebase_dialog;
 mod settings;
 pub mod repo_view;

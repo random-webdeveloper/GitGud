@@ -1,6 +1,7 @@
 mod accounts;
 mod avatars;
 mod assets;
+mod forge;
 mod git;
 mod highlight;
 mod state;

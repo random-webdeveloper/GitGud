@@ -677,7 +677,7 @@ impl Workspace {
             ConnectStage::Setup | ConnectStage::Error(_) if token_mode.is_some() => {
                 let error = if let ConnectStage::Error(e) = &c.stage { Some(e.clone()) } else { None };
                 let create_url = format!(
-                    "https://{}/-/user_settings/personal_access_tokens?name=GitGud&scopes=read_user,read_api,read_repository,write_repository",
+                    "https://{}/-/user_settings/personal_access_tokens?name=GitGud&scopes=read_user,api,read_repository,write_repository",
                     if host.is_empty() { "gitlab.com" } else { host.as_str() }
                 );
                 let has_host = !host.is_empty();
@@ -692,7 +692,7 @@ impl Workspace {
                     .child(field("Server", c.host.clone()))
                     .child(field("Personal access token", token_mode.unwrap()))
                     .child(div().text_size(theme::text_sm()).text_color(t.outline).line_height(px(16.)).child(
-                        "Scopes: read_user, read_api, read_repository, write_repository. “Create token …” opens the page with them preselected.",
+                        "Scopes: read_user, api, read_repository, write_repository (api is needed to write comments). “Create token …” opens the page with them preselected.",
                     ))
                     .when_some(error, |s, e| {
                         s.child(div().px(px(12.)).py(px(8.)).rounded(theme::RADIUS).bg(t.error.opacity(0.14)).text_color(t.error).child(e))
@@ -742,7 +742,7 @@ impl Workspace {
                             .line_height(px(16.))
                             .child(match provider {
                                 Provider::GitHub => "Needs a GitHub OAuth app with “Enable Device Flow” turned on (no callback needed).",
-                                Provider::GitLab => "This server needs its own GitLab application: not confidential, scopes read_user, read_api, read_repository, write_repository.",
+                                Provider::GitLab => "This server needs its own GitLab application: not confidential, scopes read_user, api, read_repository, write_repository.",
                             }),
                     ))
                     .when_some(error, |s, e| {

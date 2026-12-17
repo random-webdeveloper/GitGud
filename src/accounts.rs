@@ -18,7 +18,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const KEYRING_SERVICE: &str = "dev.gitgud.GitGud";
 /// `workflow` is needed to push changes to `.github/workflows/*`.
 const GITHUB_SCOPES: &str = "repo read:user workflow";
-const GITLAB_SCOPES: &str = "read_user read_api read_repository write_repository";
+/// `api` (includes read_api) lets GitGud write merge request comments.
+const GITLAB_SCOPES: &str = "read_user api read_repository write_repository";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Provider {
@@ -127,7 +128,7 @@ impl AccountsFile {
 
 // ---- HTTP helpers ------------------------------------------------------------
 
-static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+pub(crate) static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(30)))

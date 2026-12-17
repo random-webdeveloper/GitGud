@@ -483,6 +483,9 @@ impl RepoView {
         self.branch_order = order;
         rows = worktree_rows;
 
+        // ---- Pull / merge requests (GitHub / GitLab remotes only) ------------------
+        self.render_pr_section(&mut rows, &matches, cx);
+
         // ---- Tags (only when there are any) ---------------------------------------
         if !data.tags.is_empty() {
         rows.push(
@@ -636,6 +639,122 @@ impl RepoView {
                 )
             })
             .into_any_element()
+    }
+}
+
+impl RepoView {
+    /// Section with the open pull requests (merge requests on GitLab):
+    /// nothing for other hosters, a hint without an account.
+    fn render_pr_section(&self, rows: &mut Vec<AnyElement>, matches: &dyn Fn(&str) -> bool, cx: &mut Context<Self>) {
+        use super::pr_view::PrListState;
+        let t = theme();
+        let Some(remote) = self.prs.remote.as_ref() else { return };
+        if matches!(self.prs.state, PrListState::Hidden) {
+            return;
+        }
+        let open = self.open.prs;
+        let header = self.section_header("sec-prs", remote.noun(), self.prs.count().unwrap_or(0), open, cx, |v| v.open.prs = !v.open.prs);
+        let can_reload = !matches!(self.prs.state, PrListState::NoAccount | PrListState::Loading);
+        rows.push(
+            div()
+                .mt(px(4.))
+                .px(px(4.))
+                .flex()
+                .items_center()
+                .child(header)
+                .when(open && can_reload, |s| {
+                    s.child(
+                        super::components::icon_button("prs-reload", Icon::Refresh, px(22.), cx.listener(|this, _, _, cx| this.refresh_prs(true, cx)))
+                            .tooltip(super::overlay::tooltip(format!("Reload {}", remote.noun().to_lowercase()))),
+                    )
+                })
+                .into_any_element(),
+        );
+        if !open {
+            return;
+        }
+        let note = |id: &'static str, text: String, color: gpui::Hsla| {
+            Self::item(id, 26.)
+                .h_auto()
+                .min_h(px(24.))
+                .py(px(3.))
+                .cursor_default()
+                .text_size(theme::text_sm())
+                .text_color(color)
+                .child(div().flex_1().min_w_0().child(text))
+        };
+        match &self.prs.state {
+            PrListState::Hidden => {}
+            PrListState::NoAccount => rows.push(
+                note("prs-note", format!("Connect a {} account for {} (profile picture, top right).", remote.provider.label(), remote.host), t.outline)
+                    .into_any_element(),
+            ),
+            PrListState::Loading => rows.push(note("prs-note", "Loading …".into(), t.outline).into_any_element()),
+            PrListState::Failed(e) => {
+                let full = e.clone();
+                rows.push(
+                    note("prs-note", super::overlay::error_summary(e), t.error)
+                        .cursor_pointer()
+                        .tooltip(super::overlay::tooltip("Show details"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.error_detail = Some(full.clone());
+                            cx.notify();
+                        }))
+                        .into_any_element(),
+                )
+            }
+            PrListState::Ready(list) if list.is_empty() => {
+                rows.push(note("prs-note", format!("No open {}", remote.noun().to_lowercase()), t.outline).into_any_element())
+            }
+            PrListState::Ready(list) => {
+                let shown = self.open_pr_number(cx);
+                for (ix, pr) in list.iter().enumerate() {
+                    let number = remote.number_label(pr.number);
+                    if !(matches(&pr.title) || matches(&pr.author) || matches(&pr.source) || matches(&number)) {
+                        continue;
+                    }
+                    let selected = shown == Some(pr.number);
+                    let fg = if pr.draft { t.outline } else { t.on_surface_variant };
+                    let summary = pr.clone();
+                    rows.push(
+                        Self::item(("pr", ix), 26.)
+                            .h(px(38.))
+                            .items_start()
+                            .pt(px(4.))
+                            .when(selected, |s| s.bg(t.selected))
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_pr(summary.clone(), cx)))
+                            .tooltip(super::overlay::tooltip(format!("{number} {}\n{} wants to merge {} into {}", pr.title, pr.author, pr.source, pr.target)))
+                            .child(div().pt(px(1.)).child(icon(Icon::PullRequest, px(13.), if pr.draft { t.outline } else { t.added })))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .gap(px(5.))
+                                            .child(div().flex_1().min_w_0().truncate().text_color(if selected { t.on_surface } else { fg }).child(pr.title.clone()))
+                                            .child(div().flex_none().text_size(theme::text_xs()).text_color(t.outline).child(number.clone())),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .gap(px(5.))
+                                            .text_size(theme::text_xs())
+                                            .text_color(t.outline)
+                                            .child(div().flex_none().max_w(px(90.)).truncate().child(pr.author.clone()))
+                                            .child("·")
+                                            .child(div().flex_1().min_w_0().truncate().font_family(t.font_mono.clone()).child(pr.source.clone()))
+                                            .when(pr.draft, |s| s.child(div().flex_none().child("draft"))),
+                                    ),
+                            )
+                            .into_any_element(),
+                    );
+                }
+            }
+        }
     }
 }
 

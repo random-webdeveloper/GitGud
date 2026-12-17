@@ -19,6 +19,7 @@ ureq = { version = "3", features = ["json"] }
 keyring = "4"
 sha2 = "0.10"
 syntect = { version = "5", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy", "parsing"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 # Wayland: blur behind the translucent window (ui/wayland_blur.rs)
 [target.'cfg(target_os = "linux")'.dependencies]

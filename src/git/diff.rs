@@ -466,6 +466,75 @@ pub fn hunk_range(data: &FileData, ix: usize) -> Option<std::ops::Range<usize>> 
     Some(data.hunks[n].line..end)
 }
 
+// ---- hosted diffs ------------------------------------------------------------------
+
+/// The hunks of a unified diff as the hoster APIs send them (only the `@@`
+/// sections, maybe preceded by `---` / `+++` lines) in the same form as a
+/// local diff, so they render the same way.
+pub fn parse_patch(patch: &str, status: char) -> FileData {
+    let mut data = FileData { status, deleted_file: status == 'D', ..Default::default() };
+    let (mut old, mut new) = (0u32, 0u32);
+    let mut in_hunk = false;
+    for raw in patch.split('\n') {
+        let cr = raw.ends_with('\r');
+        let line = raw.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix("@@") {
+            // "@@ -12,7 +12,9 @@ fn context"
+            let mut nums = rest.split_whitespace();
+            let range = |s: Option<&str>, sign: char| -> (u32, u32) {
+                let s = s.and_then(|s| s.strip_prefix(sign)).unwrap_or("0");
+                let (start, len) = s.split_once(',').unwrap_or((s, "1"));
+                (start.parse().unwrap_or(0), len.parse().unwrap_or(1))
+            };
+            let (os, ol) = range(nums.next(), '-');
+            let (ns, nl) = range(nums.next(), '+');
+            data.hunks.push(HunkInfo { line: data.diff.len(), old_start: os, old_lines: ol, new_start: ns, new_lines: nl });
+            data.diff.push(DiffLine { kind: LineKind::Hunk, old: None, new: None, text: line.to_string(), cr: false, no_eol: false });
+            (old, new) = (os, ns);
+            in_hunk = true;
+            continue;
+        }
+        if !in_hunk {
+            continue; // "diff --git", "---", "+++", index lines
+        }
+        let (kind, text) = match line.chars().next() {
+            Some('+') => (LineKind::Add, &line[1..]),
+            Some('-') => (LineKind::Del, &line[1..]),
+            Some(' ') => (LineKind::Context, &line[1..]),
+            Some('\\') => {
+                if let Some(l) = data.diff.last_mut() {
+                    l.no_eol = true;
+                }
+                continue;
+            }
+            // a trailing newline of the patch, or an empty context line some servers send without its space
+            None if data.hunks.last().is_some_and(|h| old >= h.old_start + h.old_lines && new >= h.new_start + h.new_lines) => continue,
+            None => (LineKind::Context, ""),
+            Some(_) => continue,
+        };
+        let (o, n) = match kind {
+            LineKind::Add => {
+                new += 1;
+                data.additions += 1;
+                data.added.insert(new - 1);
+                (None, Some(new - 1))
+            }
+            LineKind::Del => {
+                old += 1;
+                data.deletions += 1;
+                (Some(old - 1), None)
+            }
+            _ => {
+                old += 1;
+                new += 1;
+                (Some(old - 1), Some(new - 1))
+            }
+        };
+        data.diff.push(DiffLine { kind, old: o, new: n, text: text.to_string(), cr, no_eol: false });
+    }
+    data
+}
+
 // ---- conflict markers ------------------------------------------------------------
 
 /// Line indices of one `<<<<<<<` … `>>>>>>>` block.
@@ -544,6 +613,21 @@ mod tests {
         let p = build_patch(&data, "f", |i| i == 2, true).unwrap();
         assert!(p.ends_with("@@ -1,5 +1,4 @@\n a\n-b\n B\n C\n c\n"), "{p}");
         assert!(build_patch(&data, "f", |i| i == 1, false).is_none());
+    }
+
+    #[test]
+    fn hosted_patch() {
+        let d = parse_patch("@@ -1,3 +1,4 @@ fn x\n a\n-b\n+B\n+C\n c\n@@ -10 +11,0 @@\n-z\n\\ No newline at end of file\n", 'M');
+        let kinds: Vec<LineKind> = d.diff.iter().map(|l| l.kind).collect();
+        use LineKind::*;
+        assert_eq!(kinds, vec![Hunk, Context, Del, Add, Add, Context, Hunk, Del]);
+        assert_eq!((d.additions, d.deletions), (2, 2));
+        assert_eq!((d.diff[1].old, d.diff[1].new), (Some(1), Some(1)));
+        assert_eq!((d.diff[3].old, d.diff[3].new), (None, Some(2)));
+        assert_eq!((d.diff[5].old, d.diff[5].new), (Some(3), Some(4)));
+        assert_eq!(d.diff[7].old, Some(10));
+        assert!(d.diff[7].no_eol);
+        assert_eq!(d.hunks.len(), 2);
     }
 
     #[test]
