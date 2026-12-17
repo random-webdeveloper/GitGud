@@ -123,7 +123,7 @@ impl RepoView {
         &self,
         id: &'static str,
         title: &'static str,
-        count: usize,
+        count: impl Into<Option<usize>>,
         open: bool,
         cx: &mut Context<Self>,
         toggle: impl Fn(&mut Self) + 'static,
@@ -150,7 +150,8 @@ impl RepoView {
             }))
             .child(icon(if open { Icon::ChevronDown } else { Icon::ChevronRight }, px(12.), t.on_surface_variant))
             .child(div().flex_none().text_size(px(10.5)).font_weight(FontWeight::BOLD).child(title.to_uppercase()))
-            .child(div().min_w_0().truncate().text_size(px(10.5)).text_color(t.outline).child(count.to_string()))
+            // no number while it is unknown (no account, loading, error)
+            .when_some(count.into(), |s, n| s.child(div().min_w_0().truncate().text_size(px(10.5)).text_color(t.outline).child(n.to_string())))
     }
 
     fn item(id: impl Into<ElementId>, indent: f32) -> gpui::Stateful<gpui::Div> {
@@ -653,7 +654,7 @@ impl RepoView {
             return;
         }
         let open = self.open.prs;
-        let header = self.section_header("sec-prs", remote.noun(), self.prs.count().unwrap_or(0), open, cx, |v| v.open.prs = !v.open.prs);
+        let header = self.section_header("sec-prs", remote.noun(), self.prs.count(), open, cx, |v| v.open.prs = !v.open.prs);
         let can_reload = !matches!(self.prs.state, PrListState::NoAccount | PrListState::Loading);
         rows.push(
             div()
