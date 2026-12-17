@@ -206,11 +206,14 @@ impl RepoView {
         let (m, a, d) = (s.count(&['M', 'R', 'C']), s.count(&['A', '?']), s.count(&['D']));
         let selected = self.selection == super::repo_view::Selection::Wip && self.file_view.is_none();
         let fg = if self.wip_dirty() { t.on_surface } else { t.on_surface_variant };
-        // edge to edge like the branch rows below
-        div().flex_none().w_full().pb(px(4.)).child(
+        // edge to edge like the branch rows below; an explicit width (minus
+        // the 1 px right border) because w_full() let a clean entry shrink
+        // to its content
+        let w = self.sidebar_w() - px(1.);
+        div().flex_none().w(w).pb(px(4.)).child(
             div()
                 .id("wip-entry")
-                .w_full()
+                .w(w)
                 .h(px(28.))
                 .pl(px(12.))
                 .pr(px(10.))
