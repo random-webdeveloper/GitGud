@@ -124,12 +124,12 @@ impl RepoView {
                     .when(is_active, |s| s.bg(t.selected))
                     .when(!is_active, |s| s.hover(|s| s.bg(t.hover)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        window.focus(&this.list_focus);
+                        window.focus(&this.list_focus, cx);
                         this.open_file(open_path.clone(), source, cx)
                     }))
                     .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         let target = super::context_menu::MenuTarget::WorkFile { path: menu_path.clone(), staged };
-                        this.open_menu(target, ev.position, gpui::Corner::TopLeft, cx);
+                        this.open_menu(target, ev.position, gpui::Anchor::TopLeft, cx);
                     }))
                     .child(status_chip(f.kind))
                     .child(path_label(&f.path))
@@ -545,7 +545,7 @@ impl RepoView {
                     .when(is_active, |s| s.bg(t.selected))
                     .when(!is_active, |s| s.hover(|s| s.bg(t.hover)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        window.focus(&this.list_focus);
+                        window.focus(&this.list_focus, cx);
                         this.open_file(path.clone(), FileSource::Commit(oid), cx)
                     }))
                     .child(status_chip(f.kind))
@@ -622,7 +622,7 @@ impl RepoView {
                             Some(index) => super::context_menu::MenuTarget::Stash { index, oid },
                             None => super::context_menu::MenuTarget::Commit(oid),
                         };
-                        this.open_menu(target, ev.position(), gpui::Corner::TopRight, cx);
+                        this.open_menu(target, ev.position(), gpui::Anchor::TopRight, cx);
                     })))
                     .child(icon_button("close-detail", Icon::Close, px(28.), cx.listener(|this, _, _, cx| {
                         this.close_file(cx);

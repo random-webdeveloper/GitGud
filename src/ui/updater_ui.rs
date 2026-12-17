@@ -40,7 +40,7 @@ pub fn init(cx: &mut App) {
         loop {
             match cx.background_executor().spawn(async { updater::check() }).await {
                 Ok(Some(release)) => {
-                    let _ = cx.update_global::<Updater, _>(|u, _| {
+                    cx.update_global::<Updater, _>(|u, _| {
                         let replace = match &u.state {
                             UpdateState::None => true,
                             UpdateState::Available(r) | UpdateState::Failed(r, _) => release.version > r.version,
@@ -76,13 +76,11 @@ fn start(cx: &mut App) {
     cx.update_global::<Updater, _>(|u, _| u.state = UpdateState::Working(release.clone()));
 
     cx.spawn(async move |cx| {
-        // repaint the progress while the download runs
+        // repaint the progress while the download runs; ends when dropped below
         let ticker = cx.spawn(async move |cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(200)).await;
-                if cx.update_global::<Updater, _>(|_, _| ()).is_err() {
-                    break;
-                }
+                cx.update_global::<Updater, _>(|_, _| ());
             }
         });
         let (r, t) = (release.clone(), target.clone());
@@ -91,7 +89,7 @@ fn start(cx: &mut App) {
         let res = res.and_then(|()| {
             updater::restart(&target).map_err(|e| e.context("the update is installed, but GitGud could not restart – please start it again"))
         });
-        let _ = cx.update(|cx| match res {
+        cx.update(|cx| match res {
             Ok(()) => cx.quit(),
             Err(e) => {
                 eprintln!("GitGud: update failed: {e:#}");

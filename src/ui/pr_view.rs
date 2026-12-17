@@ -692,7 +692,7 @@ impl PrView {
                 .into_any_element()
         } else {
             uniform_list("pr-diff", rows, cx.processor(|this, range: Range<usize>, _: &mut Window, _| this.render_diff_rows(range)))
-                .track_scroll(self.diff_scroll.clone())
+                .track_scroll(&self.diff_scroll)
                 .flex_1()
                 .font_family(t.font_mono.clone())
                 .text_size(theme::text_code())

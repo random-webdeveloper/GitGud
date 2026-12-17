@@ -53,9 +53,6 @@ macOS refuses the first launch: open System Settings → Privacy & Security and
 click "Open Anyway" next to GitGud (or run
 `xattr -dr com.apple.quarantine /Applications/GitGud.app`).
 
-`vendor/xattr` is a local patch: GPUI 0.2.2 pulls in `xattr 0.2.3`, which no
-longer builds with current `libc` versions.
-
 ## Worktrees, Git LFS, signatures
 
 - **Worktrees**: when the repository has linked worktrees, the sidebar shows a

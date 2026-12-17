@@ -93,14 +93,12 @@ fn spawn_worker(cx: &mut App) {
                         a.running -= 1;
                     }
                     next
-                })
-                .ok()
-                .flatten();
+                });
             let Some(key) = next else { break };
             let k = key.clone();
             let image = cx.background_executor().spawn(async move { load(&k) }).await;
             let ready = image.is_some();
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let a = cx.global_mut::<Avatars>();
                 // dropped by reset() meanwhile: the answer may be stale
                 if matches!(a.map.get(&key), Some(Entry::Pending)) {

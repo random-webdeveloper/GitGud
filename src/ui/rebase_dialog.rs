@@ -140,7 +140,7 @@ impl RepoView {
                                 if let Some(d) = this.rebase.as_mut() {
                                     d.items[ix].action = a;
                                     if a == RebaseAction::Reword {
-                                        window.focus(&d.items[ix].message.read(cx).focus_handle(cx));
+                                        window.focus(&d.items[ix].message.read(cx).focus_handle(cx), cx);
                                     }
                                 }
                                 cx.notify();

@@ -260,7 +260,7 @@ impl Workspace {
     fn open_account(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(a) = self.accounts.accounts.get(ix) else { return };
         let focus = cx.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         self.account_menu = false;
         self.account_detail = Some(AccountDetail { key: avatar_key(a), confirming: false, focus });
         cx.notify();
@@ -608,7 +608,7 @@ impl Workspace {
         let has_connection = connection.is_some();
         Some(
             deferred(
-                anchored().position(at).anchor(gpui::Corner::TopRight).snap_to_window_with_margin(px(8.)).child(
+                anchored().position(at).anchor(gpui::Anchor::TopRight).snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id("account-menu")
                         .occlude()

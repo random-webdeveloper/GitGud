@@ -127,12 +127,12 @@ impl RepoView {
         let sel = if self.show_wip() { Selection::Wip } else { Selection::None };
         self.select(sel, cx);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-        window.focus(&self.list_focus);
+        window.focus(&self.list_focus, cx);
     }
 
     pub(super) fn on_show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
         self.close_file(cx);
-        window.focus(&self.list_focus);
+        window.focus(&self.list_focus, cx);
     }
 
     pub(super) fn on_show_stashes(&mut self, _: &ShowStashes, _: &mut Window, cx: &mut Context<Self>) {
@@ -154,7 +154,7 @@ impl RepoView {
         self.close_file(cx);
         self.select(Selection::Commit(data.commits[ix].oid), cx);
         self.scroll.scroll_to_item(ix + data.has_wip as usize, ScrollStrategy::Center);
-        window.focus(&self.list_focus);
+        window.focus(&self.list_focus, cx);
     }
 
     pub(super) fn on_activate_commit(&mut self, _: &ActivateCommit, window: &mut Window, cx: &mut Context<Self>) {
@@ -162,7 +162,7 @@ impl RepoView {
             return;
         }
         self.select(Selection::Wip, cx);
-        window.focus(&self.summary.read(cx).focus_handle(cx));
+        window.focus(&self.summary.read(cx).focus_handle(cx), cx);
     }
 
     pub(super) fn on_confirm_commit(&mut self, _: &ConfirmCommit, _: &mut Window, cx: &mut Context<Self>) {
@@ -257,7 +257,7 @@ impl RepoView {
         self.pull_menu = false;
         self.context_menu = None;
         self.branch_popover = true;
-        window.focus(&self.branch_input.read(cx).focus_handle(cx));
+        window.focus(&self.branch_input.read(cx).focus_handle(cx), cx);
         cx.notify();
     }
 
@@ -401,7 +401,7 @@ impl RepoView {
         } else {
             return;
         }
-        window.focus(&self.list_focus);
+        window.focus(&self.list_focus, cx);
         cx.notify();
     }
 }

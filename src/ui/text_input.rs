@@ -39,7 +39,22 @@ actions!(
     ]
 );
 
+/// A binding with `secondary-` (Cmd on macOS, Ctrl elsewhere): since gpui 0.3
+/// only `KeyBinding::load` resolves it, from the running platform.
+pub fn secondary_binding<A: gpui::Action>(keys: &str, action: A, context: Option<&str>, cx: &App) -> KeyBinding {
+    let context = context.map(|c| gpui::KeyBindingContextPredicate::parse(c).expect("valid key context").into());
+    KeyBinding::load(keys, Box::new(action), context, false, None, cx).expect("valid keystroke")
+}
+
 pub fn bind_keys(cx: &mut App) {
+    let secondary = [
+        secondary_binding("secondary-a", SelectAll, Some("TextInput"), cx),
+        secondary_binding("secondary-v", Paste, Some("TextInput"), cx),
+        secondary_binding("secondary-c", Copy, Some("TextInput"), cx),
+        secondary_binding("secondary-x", Cut, Some("TextInput"), cx),
+        secondary_binding("secondary-enter", Submit, Some("TextInput"), cx),
+    ];
+    cx.bind_keys(secondary);
     cx.bind_keys([
         KeyBinding::new("backspace", Backspace, Some("TextInput")),
         KeyBinding::new("delete", Delete, Some("TextInput")),
@@ -51,14 +66,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
         KeyBinding::new("shift-up", SelectUp, Some("TextInput")),
         KeyBinding::new("shift-down", SelectDown, Some("TextInput")),
-        KeyBinding::new("secondary-a", SelectAll, Some("TextInput")),
-        KeyBinding::new("secondary-v", Paste, Some("TextInput")),
-        KeyBinding::new("secondary-c", Copy, Some("TextInput")),
-        KeyBinding::new("secondary-x", Cut, Some("TextInput")),
         KeyBinding::new("home", Home, Some("TextInput")),
         KeyBinding::new("end", End, Some("TextInput")),
         KeyBinding::new("enter", Enter, Some("TextInput")),
-        KeyBinding::new("secondary-enter", Submit, Some("TextInput")),
     ]);
 }
 
@@ -263,7 +273,7 @@ impl TextInput {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.is_selecting = true;
         if event.modifiers.shift {
             self.select_to(self.index_for_mouse_position(event.position), cx);
@@ -510,13 +520,6 @@ struct PrepaintState {
     line_height: Pixels,
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = PrepaintState;
@@ -662,7 +665,7 @@ impl Element for TextElement {
         }
         let lh = prepaint.line_height;
         for (row, (_, line)) in prepaint.lines.iter().enumerate() {
-            line.paint(point(bounds.left(), bounds.top() + lh * row as f32), lh, window, cx).ok();
+            line.paint(point(bounds.left(), bounds.top() + lh * row as f32), lh, gpui::TextAlign::Left, None, window, cx).ok();
         }
         if focus_handle.is_focused(window) {
             if let Some(cursor) = prepaint.cursor.take() {

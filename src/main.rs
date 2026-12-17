@@ -10,7 +10,7 @@ mod ui;
 mod updater;
 
 use gpui::{
-    App, Application, Bounds, KeyBinding, TitlebarOptions,
+    App, Bounds, TitlebarOptions,
     WindowBounds, WindowDecorations, WindowOptions, actions, point, prelude::*, px, size,
 };
 use std::borrow::Cow;
@@ -76,7 +76,7 @@ fn pick_font(available: &[String], wanted: &[&str], fallback: &str) -> String {
 }
 
 fn main() {
-    Application::new().with_assets(assets::Assets).run(|cx: &mut App| {
+    gpui_platform::application().with_assets(assets::Assets).run(|cx: &mut App| {
         load_bundled_fonts(cx);
         let names = cx.text_system().all_font_names();
         let sans = pick_font(&names, SANS, ".SystemUIFont");
@@ -93,11 +93,12 @@ fn main() {
 
         ui::text_input::bind_keys(cx);
         ui::shortcuts::bind_keys(cx);
-        cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
+        let quit = ui::text_input::secondary_binding("secondary-q", Quit, None, cx);
+        cx.bind_keys([quit]);
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
-        cx.open_window(
+        let window = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
@@ -115,8 +116,14 @@ fn main() {
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| ui::workspace::Workspace::new(window, cx)),
-        )
-        .expect("could not open window");
+        );
+        cx.spawn(async move |cx| {
+            if let Err(e) = window.await {
+                eprintln!("GitGud: could not open window: {e:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

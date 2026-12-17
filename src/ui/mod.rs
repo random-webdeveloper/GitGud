@@ -19,5 +19,3 @@ mod sidebar;
 pub mod text_input;
 pub mod updater_ui;
 pub mod workspace;
-#[cfg(target_os = "linux")]
-mod wayland_blur;

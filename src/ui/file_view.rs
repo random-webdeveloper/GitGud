@@ -553,7 +553,7 @@ impl RepoView {
             })
             .child(
                 uniform_list("file-history", count, cx.processor(|this, range: Range<usize>, _w: &mut Window, cx| this.render_history_rows(range, cx)))
-                    .track_scroll(fv.history_scroll.clone())
+                    .track_scroll(&fv.history_scroll)
                     .flex_1(),
             )
     }
@@ -824,7 +824,7 @@ impl RepoView {
                 (None, Some(m)) => el.child(div().flex_1().flex().items_center().justify_center().text_color(t.outline).child(m)),
                 (None, None) => el.child(
                     uniform_list("file-lines", rows, cx.processor(|this, range: Range<usize>, _w: &mut Window, cx| this.render_file_lines(range, cx)))
-                        .track_scroll(fv.scroll.clone())
+                        .track_scroll(&fv.scroll)
                         .flex_1()
                         .font_family(t.font_mono.clone())
                         .text_size(theme::text_code())

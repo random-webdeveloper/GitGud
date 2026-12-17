@@ -1,7 +1,7 @@
 //! One project tab: toolbar, sidebar, commit graph, detail panel, status bar.
 
 use gpui::{
-    AnyElement, Context, Focusable, Corner, Entity, FontWeight, Subscription, Task,
+    AnyElement, Context, Focusable, Anchor, Entity, FontWeight, Subscription, Task,
     UniformListScrollHandle, Window, anchored, deferred, div, prelude::*, px,
 };
 use git2::Oid;
@@ -224,7 +224,7 @@ impl RepoView {
         }));
 
         let focus_handle = cx.focus_handle();
-        window.focus(&focus_handle);
+        window.focus(&focus_handle, cx);
         let mut view = Self {
             path,
             focus_handle,
@@ -860,7 +860,7 @@ impl RepoView {
                     })
                     .collect();
                 s.child(div().absolute().top(px(42.)).left(px(0.)).child(deferred(
-                    anchored().anchor(Corner::TopLeft).snap_to_window().child(
+                    anchored().anchor(Anchor::TopLeft).snap_to_window().child(
                         div()
                             .id("pull-menu")
                             .occlude()
@@ -908,13 +908,13 @@ impl RepoView {
             .child(self.tool_button("branch", Icon::Branch, "Branch", !busy, cx, |this, window, cx| {
                 this.branch_popover = !this.branch_popover;
                 if this.branch_popover {
-                    window.focus(&this.branch_input.read(cx).focus_handle(cx));
+                    window.focus(&this.branch_input.read(cx).focus_handle(cx), cx);
                 }
                 cx.notify();
             }).tooltip(tip("New branch", keys("⌘B", "Ctrl+B"))))
             .when(self.branch_popover, |s| {
                 s.child(div().absolute().top(px(42.)).left(px(0.)).child(deferred(
-                    anchored().anchor(Corner::TopLeft).snap_to_window().child(
+                    anchored().anchor(Anchor::TopLeft).snap_to_window().child(
                         div()
                             .id("branch-pop")
                             .occlude()
@@ -1288,7 +1288,7 @@ impl Render for RepoView {
             // didn't focus something inside (a text field), focus the tab.
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
                 if !this.focus_handle.contains_focused(window, cx) {
-                    window.focus(&this.focus_handle);
+                    window.focus(&this.focus_handle, cx);
                 }
             }))
             .on_action(cx.listener(Self::on_refresh))

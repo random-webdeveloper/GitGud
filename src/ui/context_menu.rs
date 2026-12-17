@@ -2,7 +2,7 @@
 //! right-click on a working-copy file.
 
 use gpui::{
-    AnyElement, Context, Corner, FontWeight, Pixels, Point, anchored, deferred, div,
+    AnyElement, Context, Anchor, FontWeight, Pixels, Point, anchored, deferred, div,
     prelude::*, px,
 };
 use git2::Oid;
@@ -32,7 +32,7 @@ pub enum MenuTarget {
 pub struct ContextMenu {
     pub target: MenuTarget,
     pub position: Point<Pixels>,
-    pub anchor: Corner,
+    pub anchor: Anchor,
 }
 
 type Handler = Rc<dyn Fn(&mut RepoView, &mut Context<RepoView>)>;
@@ -67,7 +67,7 @@ fn copy(label: impl Into<String>, text: String) -> Entry {
 }
 
 impl RepoView {
-    pub(super) fn open_menu(&mut self, target: MenuTarget, position: Point<Pixels>, anchor: Corner, cx: &mut Context<Self>) {
+    pub(super) fn open_menu(&mut self, target: MenuTarget, position: Point<Pixels>, anchor: Anchor, cx: &mut Context<Self>) {
         self.pull_menu = false;
         self.branch_popover = false;
         self.context_menu = Some(ContextMenu { target, position, anchor });

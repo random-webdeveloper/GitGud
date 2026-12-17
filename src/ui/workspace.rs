@@ -72,9 +72,6 @@ pub struct Workspace {
     pub(super) account_detail: Option<super::accounts_ui::AccountDetail>,
     pub(super) repo_list: Option<super::accounts_ui::RepoList>,
     pub(super) repo_filter: Entity<TextInput>,
-    /// Wayland blur behind the window; None once found unavailable
-    #[cfg(target_os = "linux")]
-    blur: Option<Option<super::wayland_blur::Blur>>,
 }
 
 impl Workspace {
@@ -108,8 +105,6 @@ impl Workspace {
             account_detail: None,
             repo_list: None,
             repo_filter,
-            #[cfg(target_os = "linux")]
-            blur: None,
         };
         for p in &state.open_tabs {
             if git::is_repo(p) {
@@ -408,7 +403,7 @@ impl Workspace {
                         this.active = ix;
                         // keyboard shortcuts follow the visible tab
                         if let Some(Tab::Repo(v)) = this.tabs.get(ix) {
-                            window.focus(&gpui::Focusable::focus_handle(v.read(cx), cx));
+                            window.focus(&gpui::Focusable::focus_handle(v.read(cx), cx), cx);
                         }
                         this.persist(cx);
                         cx.notify();
@@ -689,13 +684,18 @@ impl Render for Workspace {
         let t = theme();
         let decorations = window.window_decorations();
         let rounding = theme::RADIUS + px(2.);
+        // inset and rounding also bound the blur behind a translucent window (Wayland)
         match decorations {
-            Decorations::Client { tiling } if !tiling.is_tiled() => window.set_client_inset(FRAME_INSET),
-            Decorations::Client { .. } => window.set_client_inset(px(0.)),
+            Decorations::Client { tiling } if !tiling.is_tiled() => {
+                window.set_client_inset(FRAME_INSET);
+                window.set_client_corner_radii(gpui::Corners::all(rounding));
+            }
+            Decorations::Client { .. } => {
+                window.set_client_inset(px(0.));
+                window.set_client_corner_radii(gpui::Corners::default());
+            }
             Decorations::Server => {}
         }
-        #[cfg(target_os = "linux")]
-        self.update_blur(decorations, rounding, window);
 
         let content = match self.tabs.get(self.active) {
             Some(Tab::Repo(v)) => v.clone().into_any_element(),
@@ -768,35 +768,11 @@ impl Render for Workspace {
                                         blur_radius: FRAME_INSET / 1.5,
                                         spread_radius: px(0.),
                                         offset: point(px(0.), px(1.)),
+                                        inset: false,
                                     }])
                             }),
                     ),
             })
-    }
-}
-
-impl Workspace {
-    /// Wayland: blur behind the window's rounded rectangle while translucent.
-    #[cfg(target_os = "linux")]
-    fn update_blur(&mut self, decorations: Decorations, rounding: Pixels, window: &Window) {
-        if !theme::translucent() && self.blur.is_none() {
-            return;
-        }
-        let Some(blur) = self.blur.get_or_insert_with(|| super::wayland_blur::Blur::new(window)) else { return };
-        let size = window.viewport_size();
-        let (inset, radius) = match decorations {
-            Decorations::Client { tiling } if !tiling.is_tiled() => (f32::from(FRAME_INSET), f32::from(rounding)),
-            _ => (0., 0.),
-        };
-        // KWin measures the region from the window geometry, i.e. without
-        // the shadow inset (the protocol says surface-local; KWin differs)
-        blur.set(theme::translucent().then(|| super::wayland_blur::Area {
-            x: 0,
-            y: 0,
-            w: (f32::from(size.width) - 2. * inset) as i32,
-            h: (f32::from(size.height) - 2. * inset) as i32,
-            radius: radius.round() as i32,
-        }));
     }
 }
 

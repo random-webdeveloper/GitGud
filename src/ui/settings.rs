@@ -49,7 +49,7 @@ impl Workspace {
         let name = field(name_ph, local.0.clone(), cx);
         let email = field(email_ph, local.1.clone(), cx);
         let focus = cx.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         self.settings = Some(Settings { repo, name, email, initial: local, message: None, focus });
         cx.notify();
     }

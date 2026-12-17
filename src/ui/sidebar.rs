@@ -46,7 +46,7 @@ impl RepoView {
     /// Show `key`'s tip in the graph and mark it in the sidebar.
     fn show_branch(&mut self, key: BranchKey, tip: Option<git2::Oid>, window: &mut gpui::Window, cx: &mut Context<Self>) {
         self.branch_cursor = Some(key);
-        window.focus(&self.sidebar_focus);
+        window.focus(&self.sidebar_focus, cx);
         if let Some(oid) = tip {
             self.jump_to_commit(oid, cx);
         }
@@ -228,7 +228,7 @@ impl RepoView {
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.close_file(cx);
                     this.select(super::repo_view::Selection::Wip, cx);
-                    window.focus(&this.list_focus);
+                    window.focus(&this.list_focus, cx);
                 }))
                 .child(icon(Icon::Edit, px(13.), fg))
                 .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child("Working copy"))
@@ -282,7 +282,7 @@ impl RepoView {
                                 }
                             }))
                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                                this.open_menu(MenuTarget::Worktree(p2.clone()), ev.position, gpui::Corner::TopLeft, cx);
+                                this.open_menu(MenuTarget::Worktree(p2.clone()), ev.position, gpui::Anchor::TopLeft, cx);
                             }))
                             .child(icon(if w.current { Icon::Check } else { Icon::Tree }, px(13.), fg))
                             .child(div().flex_1().min_w_0().truncate().when(w.current, |s| s.font_weight(FontWeight::BOLD)).child(name))
@@ -376,7 +376,7 @@ impl RepoView {
                                 }
                             }))
                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                                this.open_menu(MenuTarget::LocalBranch(menu_name.clone()), ev.position, gpui::Corner::TopLeft, cx);
+                                this.open_menu(MenuTarget::LocalBranch(menu_name.clone()), ev.position, gpui::Anchor::TopLeft, cx);
                             }))
                             .child(icon(if b.is_head { Icon::Check } else { Icon::Branch }, px(13.), fg))
                             .child(
@@ -409,7 +409,7 @@ impl RepoView {
                         Self::item(("remote-head", ri), 26.)
                             .cursor_default()
                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                                this.open_menu(MenuTarget::Remote(remote_name.clone()), ev.position, gpui::Corner::TopLeft, cx);
+                                this.open_menu(MenuTarget::Remote(remote_name.clone()), ev.position, gpui::Anchor::TopLeft, cx);
                             }))
                             .child(icon(Icon::Hub, px(13.), t.on_surface_variant))
                             .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(r.name.clone()))
@@ -459,7 +459,7 @@ impl RepoView {
                                 }))
                                 .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                                     let target = MenuTarget::RemoteBranch { remote: menu_remote.clone(), branch: menu_branch.clone() };
-                                    this.open_menu(target, ev.position, gpui::Corner::TopLeft, cx);
+                                    this.open_menu(target, ev.position, gpui::Anchor::TopLeft, cx);
                                 }))
                                 .child(icon(Icon::Cloud, px(12.), t.on_surface_variant))
                                 .child(div().flex_1().min_w_0().truncate().child(leaf))
@@ -504,7 +504,7 @@ impl RepoView {
                     Self::item(("tag", ix), 26.)
                         .on_click(cx.listener(move |this, _, _, cx| this.jump_to_commit(oid, cx)))
                         .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                            this.open_menu(MenuTarget::Tag(name.clone()), ev.position, gpui::Corner::TopLeft, cx);
+                            this.open_menu(MenuTarget::Tag(name.clone()), ev.position, gpui::Anchor::TopLeft, cx);
                         }))
                         .child(icon(Icon::Tag, px(13.), t.on_surface_variant))
                         .child(div().flex_1().min_w_0().truncate().child(tag.name.clone()))
@@ -538,7 +538,7 @@ impl RepoView {
                             }
                         }))
                         .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                            this.open_menu(MenuTarget::Submodule(p2.clone()), ev.position, gpui::Corner::TopLeft, cx);
+                            this.open_menu(MenuTarget::Submodule(p2.clone()), ev.position, gpui::Anchor::TopLeft, cx);
                         }))
                         .child(icon(Icon::Submodule, px(13.), fg))
                         .child(div().flex_1().min_w_0().truncate().child(s.path.clone()))
@@ -574,7 +574,7 @@ impl RepoView {
                             this.select(super::repo_view::Selection::Commit(oid), cx);
                         }))
                         .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                            this.open_menu(MenuTarget::Stash { index, oid }, ev.position, gpui::Corner::TopLeft, cx);
+                            this.open_menu(MenuTarget::Stash { index, oid }, ev.position, gpui::Anchor::TopLeft, cx);
                         }))
                         .child(icon(Icon::Stash, px(13.), t.on_surface_variant))
                         .child(div().flex_1().min_w_0().truncate().child(stash_label(&st.message)))

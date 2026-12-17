@@ -3,7 +3,7 @@
 //! a drop, since you can't merge into a remote-tracking branch.
 
 use gpui::{
-    Context, Corner, FontWeight, Half, Pixels, Point, Render, Stateful, Div, Window, div,
+    Context, Anchor, FontWeight, Half, Pixels, Point, Render, Stateful, Div, Window, div,
     prelude::*, px,
 };
 
@@ -77,7 +77,7 @@ impl RepoView {
             this.open_menu(
                 MenuTarget::BranchDrop { source: dragged.name.clone(), target: target.clone() },
                 at,
-                Corner::TopLeft,
+                Anchor::TopLeft,
                 cx,
             );
         }))

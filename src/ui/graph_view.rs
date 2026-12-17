@@ -1,7 +1,7 @@
 //! Centre column: commit list with lane graph; row 0 is the working copy.
 
 use gpui::{
-    AnyElement, Bounds, Corner, MouseButton, Context, FontWeight, Hsla, PathBuilder, Pixels, Window, canvas, div,
+    AnyElement, Bounds, Anchor, MouseButton, Context, FontWeight, Hsla, PathBuilder, Pixels, Window, canvas, div,
     point, prelude::*, px, uniform_list,
 };
 use std::ops::Range;
@@ -263,7 +263,7 @@ impl RepoView {
                     if let Some(menu) = menu {
                         pill = pill.on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            this.open_menu(menu.clone(), ev.position, Corner::TopLeft, cx);
+                            this.open_menu(menu.clone(), ev.position, Anchor::TopLeft, cx);
                         }));
                     }
                     refs_cell = refs_cell.child(pill);
@@ -403,14 +403,14 @@ impl RepoView {
                     .when(dim, |s| s.opacity(0.35))
                     .when(unpulled && !dim, |s| s.opacity(0.5))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        window.focus(&this.list_focus);
+                        window.focus(&this.list_focus, cx);
                         this.select(sel, cx)
                     }))
                     .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
                         if let Selection::Commit(oid) = sel {
-                            window.focus(&this.list_focus);
+                            window.focus(&this.list_focus, cx);
                             this.select(sel, cx);
-                            this.open_menu(super::context_menu::MenuTarget::Commit(oid), ev.position, Corner::TopLeft, cx);
+                            this.open_menu(super::context_menu::MenuTarget::Commit(oid), ev.position, Anchor::TopLeft, cx);
                         }
                     }))
                     .child(refs_cell)
@@ -544,7 +544,7 @@ impl RepoView {
             )
             .child(
                 uniform_list("commits", rows, cx.processor(|this, range, window, cx| this.render_rows(range, window, cx)))
-                    .track_scroll(self.scroll.clone())
+                    .track_scroll(&self.scroll)
                     .flex_1(),
             )
     }

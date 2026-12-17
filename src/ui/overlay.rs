@@ -300,7 +300,7 @@ impl RepoView {
         if p.focus_pending {
             p.focus_pending = false;
             if let Some(f) = p.fields.first() {
-                window.focus(&f.input.read(cx).focus_handle(cx));
+                window.focus(&f.input.read(cx).focus_handle(cx), cx);
             }
         }
         let p = self.prompt.as_ref()?;
