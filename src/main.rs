@@ -82,7 +82,7 @@ fn main() {
         let mono = pick_font(&names, MONO, "monospace");
         theme::init(sans, mono);
         let saved = state::AppState::load();
-        theme::set_light(saved.light);
+        theme::set_palette(saved.palette());
         theme::set_text_size(saved.text_size);
         theme::set_translucent(saved.translucent);
         avatars::set_gravatar(saved.gravatar);

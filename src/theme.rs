@@ -161,29 +161,101 @@ impl Theme {
         }
     }
 
+    /// "Graphite": close to the native macOS dark appearance. Neutral greys,
+    /// lighter bars than the content, the system blue as accent and the
+    /// system colours for git states and graph lanes.
+    pub fn graphite(font_sans: String, font_mono: String) -> Self {
+        Self {
+            dark: true,
+            surface_lowest: c(0x262626),
+            surface: c(0x1e1e1e),
+            surface_low: c(0x252525),
+            surface_container: c(0x2c2c2c),
+            surface_high: c(0x353535),
+            surface_highest: c(0x404040),
+            on_surface: c(0xdfdfdf),
+            on_surface_variant: c(0xb4b4b4),
+            outline: c(0x8d8d92),
+            outline_variant: c(0x3d3d3d),
+
+            primary: c(0x0a84ff),
+            on_primary: c(0xffffff),
+            primary_container: c(0x1d4f8f),
+            on_primary_container: c(0xdcebff),
+            secondary_container: c(0x3a3a3c),
+            on_secondary_container: c(0xe5e5e7),
+            error: c(0xff453a),
+            on_error: c(0xffffff),
+
+            hover: ca(0xffffff10),
+            pressed: ca(0xffffff1a),
+            selected: ca(0x0a84ff40),
+
+            added: c(0x32d74b),
+            modified: c(0xffd60a),
+            deleted: c(0xff453a),
+            renamed: c(0x64d2ff),
+            conflicted: c(0xbf5af2),
+            diff_add_bg: ca(0x32d74b24),
+            diff_del_bg: ca(0xff453a24),
+            diff_hunk_bg: ca(0x0a84ff1a),
+
+            lanes: [
+                0x0a84ff, 0x32d74b, 0xff9f0a, 0xbf5af2, 0xff453a, 0x64d2ff, 0xffd60a, 0xff375f,
+            ]
+            .into_iter()
+            .map(c)
+            .collect(),
+
+            font_sans,
+            font_mono,
+        }
+    }
+
     pub fn lane(&self, ix: usize) -> Hsla {
         self.lanes[ix % self.lanes.len()]
     }
 }
 
-static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
-static LIGHT: AtomicBool = AtomicBool::new(false);
+/// The selectable colour sets (Settings → Theme).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Palette {
+    Dark,
+    Graphite,
+    Light,
+}
+
+static THEMES: OnceLock<[Theme; 3]> = OnceLock::new();
+/// index into THEMES (Palette as u8)
+static PALETTE: AtomicU32 = AtomicU32::new(0);
 /// window background lets the desktop shimmer through (Settings)
 static TRANSLUCENT: AtomicBool = AtomicBool::new(true);
 /// base text size in tenths of a pixel (120 = 12 px)
 static TEXT_TENTHS: AtomicU32 = AtomicU32::new(120);
 
 pub fn init(font_sans: String, font_mono: String) {
-    let _ = THEMES.set((Theme::dark(font_sans.clone(), font_mono.clone()), Theme::light(font_sans, font_mono)));
+    let _ = THEMES.set([
+        Theme::dark(font_sans.clone(), font_mono.clone()),
+        Theme::graphite(font_sans.clone(), font_mono.clone()),
+        Theme::light(font_sans, font_mono),
+    ]);
 }
 
 pub fn theme() -> &'static Theme {
-    let (dark, light) = THEMES.get().expect("theme::init must be called first");
-    if LIGHT.load(Ordering::Relaxed) { light } else { dark }
+    let themes = THEMES.get().expect("theme::init must be called first");
+    &themes[PALETTE.load(Ordering::Relaxed) as usize]
 }
 
-pub fn set_light(light: bool) {
-    LIGHT.store(light, Ordering::Relaxed);
+pub fn set_palette(p: Palette) {
+    PALETTE.store(p as u32, Ordering::Relaxed);
+}
+
+pub fn palette() -> Palette {
+    match PALETTE.load(Ordering::Relaxed) {
+        1 => Palette::Graphite,
+        2 => Palette::Light,
+        _ => Palette::Dark,
+    }
 }
 
 pub fn set_translucent(on: bool) {

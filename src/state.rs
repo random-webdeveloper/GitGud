@@ -14,6 +14,9 @@ pub struct AppState {
     /// light theme instead of dark
     #[serde(default)]
     pub light: bool,
+    /// grey "Graphite" colours instead of the default dark ones (not light)
+    #[serde(default)]
+    pub graphite: bool,
     /// base UI text size in px (12 = default)
     #[serde(default = "default_text_size")]
     pub text_size: f32,
@@ -39,7 +42,7 @@ fn default_text_size() -> f32 {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false, translucent: true }
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, graphite: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false, translucent: true }
     }
 }
 
@@ -48,6 +51,17 @@ fn file() -> Option<PathBuf> {
 }
 
 impl AppState {
+    pub fn palette(&self) -> crate::theme::Palette {
+        use crate::theme::Palette;
+        if self.light {
+            Palette::Light
+        } else if self.graphite {
+            Palette::Graphite
+        } else {
+            Palette::Dark
+        }
+    }
+
     pub fn load() -> Self {
         file()
             .and_then(|f| std::fs::read(f).ok())

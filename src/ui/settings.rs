@@ -1,4 +1,4 @@
-//! Settings dialog: theme (dark / light), UI text size, translucency, and the git
+//! Settings dialog: theme (dark / graphite / light), UI text size, translucency, and the git
 //! identity (user.name / user.email) of the repository in the active tab.
 
 use gpui::{AnyElement, Context, Entity, FontWeight, Window, anchored, deferred, div, prelude::*, px};
@@ -8,7 +8,7 @@ use super::components::{ButtonKind, button, segment, segmented};
 use super::text_input::TextInput;
 use super::workspace::{Tab, Workspace};
 use crate::git;
-use crate::theme::{self, theme};
+use crate::theme::{self, Palette, theme};
 
 pub struct Settings {
     /// repository of the active tab (identity section), if any
@@ -54,10 +54,11 @@ impl Workspace {
         cx.notify();
     }
 
-    fn apply_appearance(&mut self, light: Option<bool>, size: Option<f32>, cx: &mut Context<Self>) {
-        if let Some(l) = light {
-            theme::set_light(l);
-            self.state.light = l;
+    fn apply_appearance(&mut self, palette: Option<Palette>, size: Option<f32>, cx: &mut Context<Self>) {
+        if let Some(p) = palette {
+            theme::set_palette(p);
+            self.state.light = p == Palette::Light;
+            self.state.graphite = p == Palette::Graphite;
         }
         if let Some(s) = size {
             theme::set_text_size(s);
@@ -128,7 +129,7 @@ impl Workspace {
         let t = theme();
         let s = self.settings.as_ref()?;
         let size = window.viewport_size();
-        let light = !t.dark;
+        let palette = theme::palette();
         let current = theme::text_size();
         let gravatar = self.state.gravatar;
         let translucent = self.state.translucent;
@@ -171,12 +172,21 @@ impl Workspace {
         let theme_ctl = segmented(
             26.,
             vec![
-                segment("theme-dark", Some("Dark"), None, !light, true, false, cx.listener(|this, _, _, cx| this.apply_appearance(Some(false), None, cx)))
-                    .px(px(12.))
-                    .into_any_element(),
-                segment("theme-light", Some("Light"), None, light, false, true, cx.listener(|this, _, _, cx| this.apply_appearance(Some(true), None, cx)))
-                    .px(px(12.))
-                    .into_any_element(),
+                segment("theme-dark", Some("Dark"), None, palette == Palette::Dark, true, false, cx.listener(|this, _, _, cx| {
+                    this.apply_appearance(Some(Palette::Dark), None, cx)
+                }))
+                .px(px(12.))
+                .into_any_element(),
+                segment("theme-graphite", Some("Graphite"), None, palette == Palette::Graphite, false, false, cx.listener(|this, _, _, cx| {
+                    this.apply_appearance(Some(Palette::Graphite), None, cx)
+                }))
+                .px(px(12.))
+                .into_any_element(),
+                segment("theme-light", Some("Light"), None, palette == Palette::Light, false, true, cx.listener(|this, _, _, cx| {
+                    this.apply_appearance(Some(Palette::Light), None, cx)
+                }))
+                .px(px(12.))
+                .into_any_element(),
             ],
         );
         let size_ctl = segmented(
