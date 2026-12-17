@@ -102,6 +102,18 @@ impl Workspace {
         cx.notify();
     }
 
+    fn set_snackbar(&mut self, on: bool, cx: &mut Context<Self>) {
+        super::repo_view::set_snackbar(on);
+        self.state.snackbar = on;
+        self.state.save();
+        for tab in &self.tabs {
+            if let Tab::Repo(v) = tab {
+                v.update(cx, |_, cx| cx.notify());
+            }
+        }
+        cx.notify();
+    }
+
     fn save_identity(&mut self, cx: &mut Context<Self>) {
         let Some(s) = self.settings.as_mut() else { return };
         let Some((path, _)) = s.repo.clone() else { return };
@@ -134,6 +146,7 @@ impl Workspace {
         let gravatar = self.state.gravatar;
         let translucent = self.state.translucent;
         let wip_in_sidebar = self.state.wip_in_sidebar;
+        let snackbar = self.state.snackbar;
         let changed = (s.name.read(cx).text().trim(), s.email.read(cx).text().trim()) != (s.initial.0.as_str(), s.initial.1.as_str());
 
         let label = |text: &'static str| div().text_size(theme::text_sm()).font_weight(FontWeight::BOLD).text_color(t.on_surface_variant).child(text);
@@ -297,6 +310,29 @@ impl Workspace {
                                             .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
                                                 "Lets the desktop shimmer through the window background, \
                                                  blurred where the system supports it.",
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("snackbar")
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(10.))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| this.set_snackbar(!snackbar, cx)))
+                                    .child(div().pt(px(1.)).child(super::overlay::checkbox(snackbar)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.))
+                                            .child("Status messages as a snackbar")
+                                            .child(div().text_size(theme::text_sm()).text_color(t.outline).child(
+                                                "Progress, results and errors pop up above the status bar \
+                                                 instead of at its right end. Results go away by themselves.",
                                             )),
                                     ),
                             )

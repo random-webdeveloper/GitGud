@@ -30,6 +30,10 @@ pub struct AppState {
     /// window background slightly see-through (blurred where supported)
     #[serde(default = "default_true")]
     pub translucent: bool,
+    /// status messages as a snackbar above the status bar instead of
+    /// at its right end
+    #[serde(default)]
+    pub snackbar: bool,
 }
 
 fn default_true() -> bool {
@@ -42,7 +46,7 @@ fn default_text_size() -> f32 {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, graphite: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false, translucent: true }
+        Self { open_tabs: Vec::new(), active_tab: 0, recent: Vec::new(), light: false, graphite: false, text_size: default_text_size(), gravatar: false, wip_in_sidebar: false, translucent: true, snackbar: false }
     }
 }
 

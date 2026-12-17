@@ -86,6 +86,21 @@ pub fn wip_in_sidebar() -> bool {
     WIP_IN_SIDEBAR.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static SNACKBAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Status messages (progress, results, errors) as a snackbar above the
+/// status bar instead of at its right end. App-wide setting.
+pub fn set_snackbar(on: bool) {
+    SNACKBAR.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn snackbar() -> bool {
+    SNACKBAR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How long a snackbar with a success message stays; errors stay until closed.
+const SNACK_DONE_AFTER: std::time::Duration = std::time::Duration::from_secs(4);
+
 pub struct RepoView {
     pub path: PathBuf,
     pub(super) focus_handle: gpui::FocusHandle,
@@ -95,6 +110,10 @@ pub struct RepoView {
     pub(super) status: WorkStatus,
     pub(super) error: Option<String>,
     pub(super) toast: Option<(bool, String)>,
+    /// the toast the snackbar was last shown for, and whether it was closed
+    /// (or timed out) since
+    pub(super) snack_seen: Option<(bool, String)>,
+    pub(super) snack_closed: bool,
     pub(super) busy: Option<&'static str>,
     /// live progress of the running network operation
     pub(super) progress: git::ops::progress::Sink,
@@ -214,6 +233,8 @@ impl RepoView {
             status: WorkStatus::default(),
             error: None,
             toast: None,
+            snack_seen: None,
+            snack_closed: false,
             busy: None,
             progress: Default::default(),
             show_all: true,
@@ -1024,6 +1045,132 @@ impl RepoView {
             })
     }
 
+    /// The running operation with its progress, if any.
+    fn render_busy(&self) -> Option<gpui::Div> {
+        let t = theme();
+        let b = self.busy?;
+        let p = self.progress.lock().unwrap().clone();
+        Some(match p {
+            Some(p) => {
+                let pct = p.percent.unwrap_or(0);
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_color(t.primary)
+                    .child(format!("{b} · {} {pct}%", p.phase))
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .h(px(4.))
+                            .rounded(px(2.))
+                            .bg(t.surface_highest)
+                            .child(div().h_full().rounded(px(2.)).bg(t.primary).w(px(90. * pct as f32 / 100.))),
+                    )
+                    .when(!p.detail.is_empty(), |s| s.child(div().text_color(t.outline).child(p.detail.clone())))
+            }
+            None => div().text_color(t.primary).child(format!("{b} …")),
+        })
+    }
+
+    /// The last result; an error opens its details on click.
+    fn render_toast(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+        let t = theme();
+        let (err, msg) = self.toast.clone()?;
+        Some(
+            div()
+                .id("toast")
+                .max_w(px(520.))
+                .truncate()
+                .text_color(if err { t.error } else { t.added })
+                .when(err, |s| {
+                    let full = msg.clone();
+                    s.cursor_pointer()
+                        .hover(|s| s.underline())
+                        .tooltip(super::overlay::tooltip("Show details"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.error_detail = Some(full.clone());
+                            cx.notify();
+                        }))
+                })
+                .child(if err { super::overlay::error_summary(&msg) } else { msg.lines().next().unwrap_or("").to_string() }),
+        )
+    }
+
+    /// Status messages as a snackbar floating above the status bar (setting).
+    /// Success messages go away by themselves, errors stay until closed.
+    fn render_snackbar(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !snackbar() {
+            return None;
+        }
+        if self.toast != self.snack_seen {
+            self.snack_seen = self.toast.clone();
+            self.snack_closed = false;
+            if let Some((false, _)) = self.toast {
+                let shown = self.toast.clone();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(SNACK_DONE_AFTER).await;
+                    this.update(cx, |this, cx| {
+                        if this.snack_seen == shown {
+                            this.snack_closed = true;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+        let busy = self.render_busy();
+        let toast = if self.snack_closed || busy.is_some() { None } else { self.render_toast(cx) };
+        if busy.is_none() && toast.is_none() {
+            return None;
+        }
+        let t = theme();
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(36.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .id("snackbar")
+                        .occlude()
+                        .min_w(px(280.))
+                        .max_w(px(640.))
+                        .min_h(px(40.))
+                        .pl(px(16.))
+                        .pr(px(if toast.is_some() { 6. } else { 16. }))
+                        .py(px(6.))
+                        .rounded(px(8.))
+                        .bg(t.surface_highest)
+                        .border_1()
+                        .border_color(t.outline_variant.opacity(0.5))
+                        .shadow_lg()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .text_size(theme::text_sm())
+                        .children(busy)
+                        .when_some(toast, |s, toast| {
+                            s.child(div().flex_1().min_w_0().child(toast)).child(super::components::icon_button(
+                                "snackbar-close",
+                                Icon::Close,
+                                px(26.),
+                                cx.listener(|this, _, _, cx| {
+                                    this.snack_closed = true;
+                                    cx.notify();
+                                }),
+                            ))
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
     fn render_statusbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let d = self.data.as_ref();
@@ -1056,50 +1203,7 @@ impl RepoView {
             )
             .when_some(remote, |s, r| s.child(div().text_color(t.outline).truncate().child(r)))
             .child(div().flex_1())
-            .when_some(self.busy, |s, b| {
-                let p = self.progress.lock().unwrap().clone();
-                s.child(match p {
-                    Some(p) => {
-                        let pct = p.percent.unwrap_or(0);
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .text_color(t.primary)
-                            .child(format!("{b} · {} {pct}%", p.phase))
-                            .child(
-                                div()
-                                    .w(px(90.))
-                                    .h(px(4.))
-                                    .rounded(px(2.))
-                                    .bg(t.surface_highest)
-                                    .child(div().h_full().rounded(px(2.)).bg(t.primary).w(px(90. * pct as f32 / 100.))),
-                            )
-                            .when(!p.detail.is_empty(), |s| s.child(div().text_color(t.outline).child(p.detail.clone())))
-                    }
-                    None => div().text_color(t.primary).child(format!("{b} …")),
-                })
-            })
-            .when_some(self.toast.clone(), |s, (err, msg)| {
-                s.child(
-                    div()
-                        .id("toast")
-                        .max_w(px(520.))
-                        .truncate()
-                        .text_color(if err { t.error } else { t.added })
-                        .when(err, |s| {
-                            let full = msg.clone();
-                            s.cursor_pointer()
-                                .hover(|s| s.underline())
-                                .tooltip(super::overlay::tooltip("Show details"))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.error_detail = Some(full.clone());
-                                    cx.notify();
-                                }))
-                        })
-                        .child(if err { super::overlay::error_summary(&msg) } else { msg.lines().next().unwrap_or("").to_string() }),
-                )
-            })
+            .when(!snackbar(), |s| s.children(self.render_busy()).children(self.render_toast(cx)))
             .when(d.is_some_and(|d| d.lfs), |s| {
                 s.child(
                     div()
@@ -1216,6 +1320,7 @@ impl Render for RepoView {
             .child(self.render_toolbar(cx))
             .child(body)
             .child(self.render_statusbar(cx))
+            .children(self.render_snackbar(cx))
             .children(self.render_context_menu(cx))
             .children(self.render_rebase(window, cx))
             .children(self.render_prompt(window, cx))

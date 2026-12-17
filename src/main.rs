@@ -88,6 +88,7 @@ fn main() {
         theme::set_translucent(saved.translucent);
         avatars::set_gravatar(saved.gravatar);
         ui::repo_view::set_wip_in_sidebar(saved.wip_in_sidebar);
+        ui::repo_view::set_snackbar(saved.snackbar);
         ui::updater_ui::init(cx);
 
         ui::text_input::bind_keys(cx);
