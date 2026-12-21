@@ -287,7 +287,7 @@ pub fn pane(c: Hsla) -> Hsla {
     if !translucent() {
         return c;
     }
-    c.opacity(if theme().dark { 0.78 } else { 0.74 })
+    c.opacity(if theme().dark { 0.86 } else { 0.82 })
 }
 
 /// Base UI text size in px (11–14); everything text-related scales with it.
