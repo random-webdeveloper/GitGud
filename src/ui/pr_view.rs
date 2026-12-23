@@ -6,8 +6,8 @@
 //! All API calls run on the background executor (see `crate::forge`).
 
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, FontWeight, Subscription, Task, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    AnyElement, Context, Entity, EventEmitter, FontWeight, Subscription, Task, Window, div,
+    prelude::*, px,
 };
 use std::collections::HashMap;
 use std::ops::Range;
@@ -164,7 +164,9 @@ pub struct PrView {
     files: Load<Vec<ChangedFile>>,
     comments: Load<Vec<Comment>>,
     selected: usize,
-    diff_scroll: UniformListScrollHandle,
+    diff_lines: super::file_view::CodeList,
+    /// counts loads of `files`
+    files_rev: u64,
     input: Entity<TextInput>,
     posting: bool,
     post_result: Option<Result<(), String>>,
@@ -201,7 +203,8 @@ impl PrView {
             files: Load::Loading,
             comments: Load::Loading,
             selected: 0,
-            diff_scroll: UniformListScrollHandle::new(),
+            diff_lines: super::file_view::CodeList::new(),
+            files_rev: 0,
             input,
             posting: false,
             post_result: None,
@@ -260,6 +263,7 @@ impl PrView {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.files_rev += 1;
                 this.files = match res {
                     Ok(f) => {
                         // a reload keeps the file shown
@@ -348,7 +352,7 @@ impl PrView {
 
     fn select_file(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.selected = ix;
-        self.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+        self.diff_lines.scroll_to_top();
         self.highlight_selected(cx);
         cx.notify();
     }
@@ -691,12 +695,15 @@ impl PrView {
                 .child(button("pr-diff-web", "Open in the browser").kind(ButtonKind::Outlined).icon(Icon::External).on_click(move |_, _, cx| cx.open_url(&url)))
                 .into_any_element()
         } else {
-            uniform_list("pr-diff", rows, cx.processor(|this, range: Range<usize>, _: &mut Window, _| this.render_diff_rows(range)))
-                .track_scroll(&self.diff_scroll)
-                .flex_1()
-                .font_family(t.font_mono.clone())
-                .text_size(theme::text_code())
-                .line_height(px(theme::code_line_h()))
+            self.diff_lines
+                .render(
+                    "pr-diff",
+                    (self.files_rev, self.selected),
+                    rows,
+                    cx.processor(|this, ix: usize, _: &mut Window, _| {
+                        this.render_diff_rows(ix..ix + 1).pop().unwrap_or_else(|| div().into_any_element())
+                    }),
+                )
                 .into_any_element()
         };
         div()
@@ -727,11 +734,10 @@ impl PrView {
                 div()
                     .id(("pr-dl", ix))
                     .w_full()
-                    .h(px(theme::code_line_h()))
+                    .min_h(px(theme::code_line_h()))
                     .flex()
-                    .items_center()
                     .when_some(bg, |s, bg| s.bg(bg))
-                    .child(div().w(px(3.)).h_full().flex_none())
+                    .child(div().w(px(3.)).flex_none())
                     .child(super::file_view::gutter(l.old))
                     .child(super::file_view::gutter(l.new))
                     .child(div().w(px(16.)).flex_none().text_color(sign_color).child(sign))

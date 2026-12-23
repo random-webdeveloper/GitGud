@@ -2,9 +2,10 @@
 //! sidebar shows that file's history.
 
 use gpui::{
-    AnyElement, Context, FontWeight, Hsla, UniformListScrollHandle, Window, canvas, div, prelude::*,
-    px, uniform_list,
+    AnyElement, Context, FontWeight, Hsla, ListAlignment, ListState, Pixels, UniformListScrollHandle, Window, canvas,
+    div, list, prelude::*, px, uniform_list,
 };
+use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -64,6 +65,50 @@ fn split_rows(d: &FileData) -> Vec<SplitRow> {
     out
 }
 
+/// Scroll state of a list of code rows. Long lines wrap, so rows differ in
+/// height; the measured heights are dropped when the rows change.
+pub struct CodeList {
+    state: ListState,
+    shown: Cell<Option<(u64, usize, usize, Pixels)>>,
+}
+
+impl CodeList {
+    pub fn new() -> Self {
+        Self { state: ListState::new(0, ListAlignment::Top, px(1000.)), shown: Cell::new(None) }
+    }
+
+    pub fn scroll_to_top(&self) {
+        self.state.scroll_to(Default::default());
+    }
+
+    /// The list element for `rows` rows. `rev` and `view` identify the
+    /// content: when they change, rows are measured again and the first
+    /// visible row stays.
+    pub fn render(
+        &self,
+        id: &'static str,
+        (rev, view): (u64, usize),
+        rows: usize,
+        render_row: impl FnMut(usize, &mut Window, &mut gpui::App) -> AnyElement + 'static,
+    ) -> gpui::Stateful<gpui::Div> {
+        let line_h = px(theme::code_line_h());
+        let shown = Some((rev, view, rows, theme::text_code()));
+        if self.shown.replace(shown) != shown {
+            let top = self.state.logical_scroll_top();
+            self.state.reset_with_uniform_height(rows, line_h);
+            self.state.scroll_to(top);
+        }
+        div()
+            .id(id)
+            .flex_1()
+            .min_h_0()
+            .font_family(theme().font_mono.clone())
+            .text_size(theme::text_code())
+            .line_height(line_h)
+            .child(list(self.state.clone(), render_row).size_full())
+    }
+}
+
 pub struct FileView {
     pub path: String,
     pub source: FileSource,
@@ -71,7 +116,9 @@ pub struct FileView {
     pub data: Option<FileData>,
     pub history: Vec<HistoryEntry>,
     pub history_loaded: bool,
-    pub scroll: UniformListScrollHandle,
+    pub lines: CodeList,
+    /// counts loads of `data`
+    pub rev: u64,
     pub history_scroll: UniformListScrollHandle,
     /// decoded once per load, so GPUI's image cache keeps working
     pub images: Option<Images>,
@@ -303,7 +350,8 @@ impl RepoView {
                 data: None,
                 history: Vec::new(),
                 history_loaded: false,
-                scroll: UniformListScrollHandle::new(),
+                lines: CodeList::new(),
+                rev: 0,
                 history_scroll: UniformListScrollHandle::new(),
                 images: None,
                 conflicts: Vec::new(),
@@ -367,6 +415,7 @@ impl RepoView {
                     d
                 });
                 if let Some(fv) = this.file_view.as_mut() {
+                    fv.rev += 1;
                     match data {
                         Ok(d) => {
                             fv.images = d.image.as_ref().and_then(to_images);
@@ -643,6 +692,14 @@ impl RepoView {
             (Some(d), true) => (d.content.len(), None),
             _ => (rows, message),
         };
+        // which set of rows the list shows
+        let view = if conflict_mode {
+            4
+        } else if split {
+            3
+        } else {
+            mode as usize
+        };
         let n_blocks = fv.conflicts.len();
         let stats = fv.data.as_ref().filter(|_| !is_image && !conflicted).map(|d| (d.additions, d.deletions));
         let conflict_path = fv.path.clone();
@@ -823,12 +880,14 @@ impl RepoView {
                 (Some(view), _) => el.child(view),
                 (None, Some(m)) => el.child(div().flex_1().flex().items_center().justify_center().text_color(t.outline).child(m)),
                 (None, None) => el.child(
-                    uniform_list("file-lines", rows, cx.processor(|this, range: Range<usize>, _w: &mut Window, cx| this.render_file_lines(range, cx)))
-                        .track_scroll(&fv.scroll)
-                        .flex_1()
-                        .font_family(t.font_mono.clone())
-                        .text_size(theme::text_code())
-                        .line_height(px(theme::code_line_h())),
+                    fv.lines.render(
+                        "file-lines",
+                        (fv.rev, view),
+                        rows,
+                        cx.processor(|this, ix: usize, _w: &mut Window, cx| {
+                            this.render_file_lines(ix..ix + 1, cx).pop().unwrap_or_else(|| div().into_any_element())
+                        }),
+                    ),
                 ),
             })
     }
@@ -872,12 +931,11 @@ impl RepoView {
             let mut row = div()
                 .id(("dl", ix))
                 .w_full()
-                .h(px(theme::code_line_h()))
+                .min_h(px(theme::code_line_h()))
                 .flex()
-                .items_center()
                 .when_some(bg, |s, bg| s.bg(bg))
                 .when(picked, |s| s.bg(t.primary.opacity(0.28)))
-                .child(div().w(px(3.)).h_full().flex_none().when(picked, |s| s.bg(t.primary)))
+                .child(div().w(px(3.)).flex_none().when(picked, |s| s.bg(t.primary)))
                 .child(gutter(l.old))
                 .child(gutter(l.new))
                 .child(div().w(px(16.)).flex_none().text_color(sign_color).child(sign))
@@ -897,7 +955,7 @@ impl RepoView {
 
     fn hunk_pills(&self, ix: usize, source: FileSource, busy: bool, cx: &mut Context<Self>) -> gpui::Div {
         let t = theme();
-        let mut pills = div().flex_none().pr(px(8.)).flex().gap(px(4.));
+        let mut pills = div().flex_none().h(px(theme::code_line_h())).pr(px(8.)).flex().items_center().gap(px(4.));
         if source == FileSource::Unstaged {
             pills = pills
                 .child(row_pill(("stage-hunk", ix), "Stage hunk", t.added, !busy, cx.listener(move |this, _, _, cx| {
@@ -935,7 +993,7 @@ impl RepoView {
                 div()
                     .id(("fl", ix))
                     .w_full()
-                    .h(px(theme::code_line_h()))
+                    .min_h(px(theme::code_line_h()))
                     .flex()
                     .when_some(bg, |s, bg| s.bg(bg))
                     .child(gutter(Some(n)))
@@ -963,18 +1021,17 @@ impl RepoView {
                     div()
                         .id(("sl", rx))
                         .w_full()
-                        .h(px(theme::code_line_h()))
+                        .min_h(px(theme::code_line_h()))
                         .flex()
-                        .items_center()
                         .bg(t.diff_hunk_bg)
                         .child(div().w(px(51.)).flex_none())
-                        .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_color(t.primary).child(l.text.clone()))
+                        .child(div().flex_1().min_w_0().text_color(t.primary).child(l.text.clone()))
                         .when(wip, |s| s.child(self.hunk_pills(ix, fv.source, busy, cx)))
                 }
                 SplitRow::Pair(old, new) => {
                     let side = |ix: Option<usize>, new_side: bool, cx: &mut Context<Self>| {
                         let Some(ix) = ix else {
-                            return div().flex_1().min_w_0().h_full().bg(t.surface_low).into_any_element();
+                            return div().flex_1().min_w_0().bg(t.surface_low).into_any_element();
                         };
                         let l = &d.diff[ix];
                         let changed = l.kind != LineKind::Context;
@@ -989,12 +1046,10 @@ impl RepoView {
                             .id(("sc", ix * 2 + new_side as usize))
                             .flex_1()
                             .min_w_0()
-                            .h_full()
                             .flex()
-                            .items_center()
                             .when_some(bg, |s, bg| s.bg(bg))
                             .when(picked, |s| s.bg(t.primary.opacity(0.28)))
-                            .child(div().w(px(3.)).h_full().flex_none().when(picked, |s| s.bg(t.primary)))
+                            .child(div().w(px(3.)).flex_none().when(picked, |s| s.bg(t.primary)))
                             .child(gutter(if new_side { l.new } else { l.old }))
                             .child(div().w(px(14.)).flex_none().text_color(sc).child(sign))
                             .child(code(&l.text, line_spans(fv, l), fg));
@@ -1008,10 +1063,10 @@ impl RepoView {
                     div()
                         .id(("sl", rx))
                         .w_full()
-                        .h(px(theme::code_line_h()))
+                        .min_h(px(theme::code_line_h()))
                         .flex()
                         .child(side(old, false, cx))
-                        .child(div().w(px(1.)).h_full().flex_none().bg(t.outline_variant.opacity(0.6)))
+                        .child(div().w(px(1.)).flex_none().bg(t.outline_variant.opacity(0.6)))
                         .child(side(new, true, cx))
                 }
             };
@@ -1064,7 +1119,7 @@ impl RepoView {
                 div()
                     .id(("bl", ix))
                     .w_full()
-                    .h(px(theme::code_line_h()))
+                    .min_h(px(theme::code_line_h()))
                     .flex()
                     .when(b.is_some_and(|b| b.first) && ix > 0, |s| s.border_t_1().border_color(t.outline_variant.opacity(0.4)))
                     .child(
@@ -1180,9 +1235,8 @@ impl RepoView {
             };
             let mut row = div()
                 .w_full()
-                .h(px(theme::code_line_h()))
+                .min_h(px(theme::code_line_h()))
                 .flex()
-                .items_center()
                 .when_some(bg, |s, bg| s.bg(bg))
                 .child(
                     div()
@@ -1198,8 +1252,6 @@ impl RepoView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .whitespace_nowrap()
-                        .overflow_hidden()
                         .text_color(fg)
                         .when(matches!(role, LineRole::Start(_) | LineRole::End | LineRole::Mid | LineRole::BaseMarker), |s| {
                             s.font_weight(FontWeight::BOLD)
@@ -1218,8 +1270,10 @@ impl RepoView {
                 row = row.child(
                     div()
                         .flex_none()
+                        .h(px(theme::code_line_h()))
                         .pr(px(8.))
                         .flex()
+                        .items_center()
                         .gap(px(4.))
                         .child(btn("use-ours", "Use ours", BlockChoice::Ours, ours_c, cx))
                         .child(btn("use-theirs", "Use theirs", BlockChoice::Theirs, theirs_c, cx))
@@ -1254,7 +1308,8 @@ fn line_spans<'a>(fv: &'a FileView, l: &git::diff::DiffLine) -> Option<&'a Spans
     }
 }
 
-/// A line of code, coloured when highlight spans are known.
+/// A line of code, coloured when highlight spans are known. Wraps when it is
+/// too long; the row grows and its line number stays at the top.
 pub(super) fn code(text: &str, spans: Option<&Spans>, fg: Hsla) -> gpui::Div {
     let expanded;
     let text = if text.contains('\t') {
@@ -1263,7 +1318,7 @@ pub(super) fn code(text: &str, spans: Option<&Spans>, fg: Hsla) -> gpui::Div {
     } else {
         text
     };
-    let el = div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_color(fg);
+    let el = div().flex_1().min_w_0().text_color(fg);
     let valid = |s: &Spans| s.iter().all(|(r, _)| r.end <= text.len() && text.is_char_boundary(r.start) && text.is_char_boundary(r.end));
     match spans.filter(|s| !s.is_empty() && valid(s)) {
         Some(spans) => {
